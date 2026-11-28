@@ -283,6 +283,7 @@ public partial class MainWindow : Window
         InstallForgeButton.IsEnabled = !busy;
         DownloadForgeButton.IsEnabled = !busy;
         LaunchButton.IsEnabled = !busy;
+        OptionalModsList.IsEnabled = !busy;
         LoginButton.IsEnabled = !busy;
     }
 
