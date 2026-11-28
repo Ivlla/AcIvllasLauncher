@@ -145,7 +145,7 @@ public sealed class ForgeProfileLauncher
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "AcIvllasLauncher", "logs");
         Directory.CreateDirectory(logDirectory);
-        LastLogPath = Path.Combine(logDirectory, $"minecraft-{${DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}}.log");
+        LastLogPath = Path.Combine(logDirectory, $"minecraft-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.log");
 
         var writer = new StreamWriter(
             new FileStream(LastLogPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite),
