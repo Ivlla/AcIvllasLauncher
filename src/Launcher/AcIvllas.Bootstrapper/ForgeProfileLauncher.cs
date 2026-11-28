@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace AcIvllas.Bootstrapper;
 
@@ -119,11 +120,9 @@ public sealed class ForgeProfileLauncher
         AddArguments(baseProfile, "game", substitutions, startInfo.ArgumentList);
         AddArguments(forge, "game", substitutions, startInfo.ArgumentList);
 
-        // These arguments are only useful when the launcher explicitly requests a world/server
-        // to open. AcIvllasLauncher currently launches to the main menu, so omit them entirely.
-        RemoveOptionAndValue(startInfo.ArgumentList, "--quickPlaySingleplayer");
-        RemoveOptionAndValue(startInfo.ArgumentList, "--quickPlayMultiplayer");
-        RemoveOptionAndValue(startInfo.ArgumentList, "--quickPlayRealms");
+        // The launcher currently opens the main menu, not a Quick Play target.
+        // Remove optional profile arguments that are irrelevant in this mode.
+        NormalizeGameArguments(startInfo.ArgumentList, substitutions);
 
         Directory.CreateDirectory(Path.Combine(game, "quickPlay"));
 
@@ -395,6 +394,55 @@ public sealed class ForgeProfileLauncher
                         if (entry.ValueKind == JsonValueKind.String) AddValue(entry.GetString()!, substitutions, output);
             }
         }
+    }
+
+    private static void NormalizeGameArguments(
+        System.Collections.Generic.IList<string> arguments,
+        Dictionary<string, string> substitutions)
+    {
+        // Quick Play is not exposed by this launcher. Remove both the option and its
+        // following value so unsupported placeholders cannot reach Forge's argument parser.
+        RemoveOptionAndValue(arguments, "--quickPlayPath");
+        RemoveOptionAndValue(arguments, "--quickPlaySingleplayer");
+        RemoveOptionAndValue(arguments, "--quickPlayMultiplayer");
+        RemoveOptionAndValue(arguments, "--quickPlayRealms");
+
+        // This launcher uses an offline player identity, never a demo account.
+        RemoveFlag(arguments, "--demo");
+
+        // The launcher has no resolution selector yet. Use a valid fixed resolution
+        // instead of forwarding unresolved profile placeholders to Forge.
+        RemoveOptionAndValue(arguments, "--width");
+        RemoveOptionAndValue(arguments, "--height");
+        arguments.Add("--width");
+        arguments.Add("854");
+        arguments.Add("--height");
+        arguments.Add("480");
+
+        // Resolve every remaining token, not just tokens encountered in a particular
+        // profile shape. Fail before starting Java if a version profile adds an unknown
+        // placeholder; this is much easier to diagnose than a Forge early-window crash.
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            var value = arguments[i];
+            foreach (var substitution in substitutions)
+                value = value.Replace(substitution.Key, substitution.Value, StringComparison.Ordinal);
+
+            var unresolved = Regex.Match(value, @"\$\{[^}]+\}");
+            if (unresolved.Success)
+                throw new InvalidDataException(
+                    $"Не удалось подставить параметр запуска Minecraft '{unresolved.Value}'. " +
+                    "Обновите AcIvllas Launcher или проверьте профиль игры.");
+
+            arguments[i] = value;
+        }
+    }
+
+    private static void RemoveFlag(System.Collections.Generic.IList<string> arguments, string option)
+    {
+        for (var i = arguments.Count - 1; i >= 0; i--)
+            if (string.Equals(arguments[i], option, StringComparison.Ordinal))
+                arguments.RemoveAt(i);
     }
 
     private static void RemoveOptionAndValue(System.Collections.Generic.IList<string> arguments, string option)
