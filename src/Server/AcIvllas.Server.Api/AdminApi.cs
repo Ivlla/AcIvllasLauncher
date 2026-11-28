@@ -51,14 +51,15 @@ public static class AdminApi
             if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
             await using var cmd = new NpgsqlCommand("""
-                SELECT b.id, a.username, b.reason, b.created_at, b.expires_at, b.revoked_at, actor.username
+                SELECT b.id, a.username, b.reason, b.created_at, b.expires_at, b.revoked_at, actor.username,
+                       (b.revoked_at IS NULL AND (b.expires_at IS NULL OR b.expires_at > now()))
                 FROM player_bans b JOIN accounts a ON a.id=b.account_id
                 LEFT JOIN accounts actor ON actor.id=b.actor_account_id
                 ORDER BY b.created_at DESC LIMIT 1000
                 """, c);
             await using var rd = await cmd.ExecuteReaderAsync(ct);
             var rows = new List<object>();
-            while (await rd.ReadAsync(ct)) rows.Add(new { id = rd.GetGuid(0), username = rd.GetString(1), reason = rd.GetString(2), createdAt = rd.GetDateTime(3), expiresAt = rd.IsDBNull(4) ? null : rd.GetDateTime(4), revokedAt = rd.IsDBNull(5) ? null : rd.GetDateTime(5), actor = rd.IsDBNull(6) ? null : rd.GetString(6) });
+            while (await rd.ReadAsync(ct)) rows.Add(new { id = rd.GetGuid(0), username = rd.GetString(1), reason = rd.GetString(2), createdAt = rd.GetDateTime(3), expiresAt = rd.IsDBNull(4) ? null : rd.GetDateTime(4), revokedAt = rd.IsDBNull(5) ? null : rd.GetDateTime(5), actor = rd.IsDBNull(6) ? null : rd.GetString(6), active = rd.GetBoolean(7) });
             return Results.Ok(rows);
         });
 
