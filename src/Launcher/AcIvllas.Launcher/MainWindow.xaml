@@ -98,7 +98,7 @@
                             <ColumnDefinition Width="10"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Button x:Name="InstallForgeButton" Content="Установить Forge" Style="{StaticResource SecondaryButton}"
+                        <Button x:Name="InstallForgeButton" Content="Установить Forge автоматически" Style="{StaticResource SecondaryButton}"
                                 Click="InstallForgeButton_Click"/>
                         <Button x:Name="DownloadForgeButton" Grid.Column="2" Content="Сайт Forge" Style="{StaticResource SecondaryButton}"
                                 Click="DownloadForgeButton_Click"/>

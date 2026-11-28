@@ -218,36 +218,22 @@ public partial class MainWindow : Window
             return true;
 
         var choice = MessageBox.Show(this,
-            "В выбранной папке игры не найден Forge для Minecraft 1.20.1.\n\n" +
-            "Чтобы продолжить, выберите официальный Forge Installer. В его окне нажмите Install client " +
-            "и укажите эту папку игры:\n" + gameDirectory + "\n\n" +
-            "После завершения установки лаунчер продолжит запуск Minecraft.",
-            "Forge не установлен", MessageBoxButton.OKCancel, MessageBoxImage.Information);
+            "В выбранной папке не найден Forge для Minecraft 1.20.1.\n\n" +
+            "AcIvllas Launcher загрузит рекомендуемую версию Forge с официального сервера " +
+            "и установит её автоматически. Папка игры:\n" + gameDirectory,
+            "Установка Forge", MessageBoxButton.OKCancel, MessageBoxImage.Information);
         if (choice != MessageBoxResult.OK)
             return false;
 
-        var dialog = new OpenFileDialog
-        {
-            Title = "Выбери официальный установщик Forge для Minecraft 1.20.1",
-            Filter = "Forge installer (*.jar)|*.jar",
-            CheckFileExists = true,
-            Multiselect = false
-        };
-        if (dialog.ShowDialog(this) != true)
-            return false;
-
-        SetStatus("Ожидание установки Forge. В окне установщика выбери Install client и нужную папку игры...", false);
-        using var process = await Task.Run(() => _forgeInstaller.StartOfficialInstaller(java, dialog.FileName));
-        await process.WaitForExitAsync();
-
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"Установщик Forge завершился с кодом {process.ExitCode}.");
+        var progress = new Progress<string>(message => SetStatus(message, false));
+        await _forgeInstaller.InstallRecommendedClientAsync(java, gameDirectory, progress);
 
         if (!_gameLauncher.IsInstalled(gameDirectory))
             throw new InvalidOperationException(
-                "Установщик завершился, но профиль Forge не найден в выбранной папке. " +
-                "Проверь, что выбрал Install client и указал именно папку: " + gameDirectory);
+                "Установка завершилась, но профиль Forge 1.20.1 не найден. Лог: " +
+                (_forgeInstaller.LastInstallLogPath ?? "не создан"));
 
+        SetStatus("Forge 1.20.1 установлен. Продолжаю запуск Minecraft...", false, success: true);
         return true;
     }
 
@@ -256,35 +242,20 @@ public partial class MainWindow : Window
         if (!EnsureAuthenticated()) return;
         if (!TryGetGameSettings(out var java, out var gameDirectory)) return;
 
-        var dialog = new OpenFileDialog
-        {
-            Title = "Выбери официальный установщик Forge для Minecraft 1.20.1",
-            Filter = "Forge installer (*.jar)|*.jar",
-            CheckFileExists = true,
-            Multiselect = false
-        };
-        if (dialog.ShowDialog(this) != true) return;
-
         SetBusy(true);
         try
         {
-            SetStatus("Проверка Java и запуск установщика Forge...", false);
-            // Java check and process start are blocking calls: keep them off the UI thread, otherwise the window freezes.
-            var installerFile = dialog.FileName;
-            using var process = await Task.Run(() => _forgeInstaller.StartOfficialInstaller(java, installerFile));
-            SetStatus("Окно установщика Forge открыто (смотри панель задач, оно может быть за лаунчером). Выбери Install client и папку игры: " + gameDirectory, false);
-            await process.WaitForExitAsync();
-            if (process.ExitCode != 0)
-                throw new InvalidOperationException($"Установщик Forge завершился с кодом {process.ExitCode}.");
+            var progress = new Progress<string>(message => SetStatus(message, false));
+            await _forgeInstaller.InstallRecommendedClientAsync(java, gameDirectory, progress);
 
-            var installed = _gameLauncher.IsInstalled(gameDirectory);
-            SetStatus(installed
-                ? "Профиль Forge 1.20.1 найден. Можно запускать игру."
-                : "Установщик закрылся, но профиль Forge не найден в выбранной папке. Проверь Install client и путь игры.", !installed);
+            SetStatus(
+                "Forge 1.20.1 установлен. Можно запускать игру. Лог: " +
+                (_forgeInstaller.LastInstallLogPath ?? "не создан"),
+                false, success: true);
         }
         catch (Exception ex)
         {
-            SetStatus("Не удалось запустить/завершить установщик Forge: " + ex.Message, true);
+            SetStatus("Не удалось установить Forge: " + ex.Message, true);
         }
         finally
         {
@@ -325,16 +296,13 @@ public partial class MainWindow : Window
             SetStatus("Проверка Java и запуск игры...", false);
             var process = await Task.Run(() => _gameLauncher.Start(java, gameDirectory, playerName));
             _monitorCancellation?.Cancel();
+            _monitorCancellation?.Dispose();
             _monitorCancellation = new CancellationTokenSource();
             _ = MonitorGameProcessAsync(process, gameDirectory, _monitorCancellation.Token);
-            process.EnableRaisingEvents = true;
-            process.Exited += (_, _) => Dispatcher.Invoke(() =>
-            {
-                SetBusy(false);
-                SetStatus($"Minecraft завершил работу (код {process.ExitCode}).", process.ExitCode != 0);
-                process.Dispose();
-            });
-            SetStatus("Minecraft запущен. Лаунчер можно свернуть.", false);
+            SetStatus(
+                "Процесс Minecraft создан. Если игра не откроется, проверь лог: " +
+                (_gameLauncher.LastLogPath ?? "путь к логу недоступен"),
+                false);
         }
         catch (LauncherApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
         {
@@ -372,9 +340,27 @@ public partial class MainWindow : Window
                 }
                 await Task.Delay(TimeSpan.FromSeconds(15), cancellationToken);
             }
+
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await process.WaitForExitAsync(cancellationToken);
+                var exitCode = process.ExitCode;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    SetBusy(false);
+                    SetStatus(
+                        $"Minecraft завершил работу (код {exitCode}). Лог: " +
+                        (_gameLauncher.LastLogPath ?? "путь к логу недоступен"),
+                        exitCode != 0);
+                });
+                process.Dispose();
+            }
         }
         catch (OperationCanceledException) { }
-        catch (Exception) { /* Process inspection is best-effort telemetry. */ }
+        catch (Exception)
+        {
+            // Process inspection and monitoring are best-effort; they must never crash the launcher.
+        }
     }
 
     private void LoadOptionalMods(IEnumerable<AcIvllas.Protocol.ManagedModManifest> mods)

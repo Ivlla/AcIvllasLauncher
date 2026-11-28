@@ -18,7 +18,7 @@ dotnet restore ./AcIvllasLauncher.sln
 dotnet build ./AcIvllasLauncher.sln -c Release
 ```
 
-The WPF launcher project is `src/Launcher/AcIvllas.Launcher`. Forge installation is performed with the official interactive installer; this launcher does not silently download or install Forge.
+The WPF launcher project is `src/Launcher/AcIvllas.Launcher`. The launcher can install the recommended Minecraft Forge 1.20.1 client automatically from the official Forge Maven repository.
 
 ## First launch
 
@@ -28,9 +28,9 @@ The WPF launcher project is `src/Launcher/AcIvllas.Launcher`. Forge installation
 4. Confirm the Java 17 executable and Minecraft game directory.
 5. Select only the optional mods approved by the server administrator.
 6. Click **Launch Minecraft**. The launcher downloads the published build, verifies its SHA-256, safely extracts it into the game directory, installs required mods and selected approved optional mods, and moves all other local JARs out of the active `mods` folder into quarantine.
-7. If the selected game directory does not contain a Forge 1.20.1 profile, the launcher asks you to select the official Forge installer. In the installer window choose **Install client** and set the exact game directory shown by the launcher. After the installer exits, the launcher verifies the Forge profile and continues starting Minecraft.
+7. If the selected game directory does not contain a Forge 1.20.1 profile, the launcher downloads the recommended Forge build from the official Forge Maven repository and runs its supported headless `--installClient` action automatically. A minimal `launcher_profiles.json` is created only when neither standard nor Microsoft Store launcher profile exists, because the official Forge installer requires that file. The launcher verifies the installed profile before starting Minecraft. Game and Forge installer logs are stored in `%LOCALAPPDATA%\AcIvllasLauncher\logs`.
 
-The build ZIP must contain files with paths relative to the Minecraft game directory (for example `versions/...`, `libraries/...`, `assets/...`, and server-managed configuration files). Do not include `mods/`, `saves/`, `screenshots/`, `logs/`, or player-specific `options.txt` in the build ZIP: the launcher reapplies the verified build on every launch. Upload each mod separately through the admin panel and classify it as required or optional. The launcher manages the active `mods` directory from this administrator-approved list only. The official Forge installer is intentionally kept interactive; the launcher does not silently download or automate Forge installation. It can start the installer from the first-launch flow or from the **Install Forge** button.
+The build ZIP must contain files with paths relative to the Minecraft game directory (for example `versions/...`, `libraries/...`, `assets/...`, and server-managed configuration files). Do not include `mods/`, `saves/`, `screenshots/`, `logs/`, or player-specific `options.txt` in the build ZIP: the launcher reapplies the verified build on every launch. Upload each mod separately through the admin panel and classify it as required or optional. The launcher manages the active `mods` directory from this administrator-approved list only. Forge installation is automated using the official installer in headless client-install mode. Players can also open the official Forge download page with **Сайт Forge**.
 
 The launcher currently creates an offline Minecraft identity using the nickname entered in the launcher. This works only with servers configured for offline-mode or a compatible custom authentication layer. It does **not** authenticate a Microsoft/Mojang account and cannot join a normal online-mode server. The API access token authorizes content downloads and security telemetry, but it is not sent to or validated by the Minecraft server. Therefore API login and hardware bans alone do not secure direct access to an offline-mode Minecraft server. Microsoft account authentication or a separately designed server-side authentication handshake is required before this can be used as a secure production launcher.
 
