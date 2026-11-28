@@ -50,7 +50,7 @@ public static class DeviceFingerprintProvider
         {
             var written = GetSystemFirmwareTable(RawSmbiosProvider, 0, buffer, required);
             if (written < 9 || written > required) return null;
-            var bytes = new byte[written];
+            var bytes = new byte[(int)written];
             Marshal.Copy(buffer, bytes, 0, (int)written);
             var tableLength = BitConverter.ToUInt32(bytes, 4);
             var end = Math.Min(bytes.Length, 8L + tableLength);
