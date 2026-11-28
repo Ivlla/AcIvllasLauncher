@@ -50,17 +50,18 @@ The panel currently provides:
 
 Players cannot upload or select arbitrary local mods through the launcher. The optional-mod picker displays only mods uploaded and enabled by administrators. The client content API exposes only the currently published build and enabled administrator-managed mods. Required/optional classification is controlled by staff. The launcher consumes the authenticated content manifest, verifies each downloaded file against its SHA-256 and expected size, installs required mods and selected administrator-approved optional mods, and quarantines unapproved local JARs before game launch.
 
-The launcher requests consent before device registration. It sends a SHA-256 digest derived from Windows MachineGuid, the system-volume serial, and (when available) the SMBIOS system UUID; the raw values are not sent or stored. The API binds the digest to the session, correlates reuse across accounts, and checks the administrator-maintained device ban list. This is a privacy-minimized risk signal, not hardware attestation: a determined attacker with control of Windows can spoof or reset identifiers. Do not treat it as impossible to bypass or as the sole basis for an automatic permanent ban.
+The launcher requests consent before device registration. It derives separate SHA-256 hashes for Windows MachineGuid, the system-volume serial, and (when available) the SMBIOS system UUID, plus a composite fingerprint. Only hashes are sent/stored; raw identifiers never leave the device. The API binds the composite fingerprint to the session, correlates reuse across accounts, and enforces a device ban when at least two stored hardware signals still match (or the composite fingerprint matches exactly). With three signals, changing one identifier alone does not clear the ban. This is not TPM attestation: a determined attacker can spoof multiple Windows/firmware identifiers or patch the client, so it is difficult to bypass casually but not impossible.
 
 Content files are stored outside the database in `ACIVLLAS_CONTENT_ROOT` (defaults to an API-local `content` directory). Set this to a persistent directory with sufficient disk space and back it up. Use HTTPS for any non-local deployment. Do not expose the database or operator credentials to players.
 
 ### Database migration
 
-For a fresh Docker database, `docker compose` mounts all three schema scripts and PostgreSQL applies them on first initialization. For an existing database, apply the migrations manually in order:
+For a fresh Docker database, `docker compose` mounts all four schema scripts and PostgreSQL applies them on first initialization. For an existing database, apply the migrations manually in order:
 
 ```powershell
 docker compose -f deployment/docker/docker-compose.yml exec -T postgres psql -U acivllas -d acivllas -f /docker-entrypoint-initdb.d/002_admin_and_content.sql
 docker compose -f deployment/docker/docker-compose.yml exec -T postgres psql -U acivllas -d acivllas -f /docker-entrypoint-initdb.d/003_device_bans.sql
+psql -U acivllas -d acivllas -f /docker-entrypoint-initdb.d/004_device_signal_hashes.sql
 ```
 
 The Docker entrypoint initialization scripts do not rerun on an already initialized persistent volume.
