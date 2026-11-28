@@ -1,0 +1,235 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace AcIvllas.Bootstrapper;
+
+public sealed class ForgeProfileLauncher
+{
+    public Process Start(string javaExecutable, string gameDirectory, string playerName)
+    {
+        if (string.IsNullOrWhiteSpace(playerName) || playerName.Length > 16 ||
+            playerName.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_'))
+            throw new ArgumentException("Ник должен содержать 1–16 латинских букв, цифр или подчёркиваний.", nameof(playerName));
+
+        var game = Path.GetFullPath(gameDirectory);
+        var java = Path.GetFullPath(javaExecutable);
+        if (!File.Exists(java)) throw new FileNotFoundException("Java не найдена.", java);
+        var profilePath = FindForgeProfile(game);
+        using var forgeDocument = JsonDocument.Parse(File.ReadAllText(profilePath));
+        var forge = forgeDocument.RootElement;
+        var versionId = GetString(forge, "id") ?? throw new InvalidDataException("В профиле отсутствует id.");
+        var parentId = GetString(forge, "inheritsFrom");
+        if (string.IsNullOrWhiteSpace(parentId)) throw new InvalidDataException("Forge profile does not inherit a Minecraft version.");
+
+        var parentPath = Path.Combine(game, "versions", parentId, parentId + ".json");
+        if (!File.Exists(parentPath)) throw new FileNotFoundException("Не найден базовый профиль Minecraft. Переустановите Forge.", parentPath);
+        using var parentDocument = JsonDocument.Parse(File.ReadAllText(parentPath));
+        var baseProfile = parentDocument.RootElement;
+
+        var clientJar = Path.Combine(game, "versions", parentId, parentId + ".jar");
+        if (!File.Exists(clientJar)) throw new FileNotFoundException("Не найден клиент Minecraft. Запустите установщик Forge повторно.", clientJar);
+
+        var libraries = new List<string>();
+        AddLibraries(baseProfile, game, libraries);
+        AddLibraries(forge, game, libraries);
+        var nativesDirectory = Path.Combine(game, "natives", versionId);
+        Directory.CreateDirectory(nativesDirectory);
+        ExtractNatives(baseProfile, game, nativesDirectory);
+        ExtractNatives(forge, game, nativesDirectory);
+
+        var assetIndex = TryGetProperty(forge, "assetIndex", out var forgeIndex) ? forgeIndex :
+            TryGetProperty(baseProfile, "assetIndex", out var baseIndex) ? baseIndex : default;
+        if (assetIndex.ValueKind != JsonValueKind.Object || !assetIndex.TryGetProperty("id", out var indexId))
+            throw new InvalidDataException("В профиле не указан asset index.");
+        var assetIndexId = indexId.GetString() ?? GetString(forge, "assets") ?? GetString(baseProfile, "assets") ?? "legacy";
+        var assetIndexPath = Path.Combine(game, "assets", "indexes", assetIndexId + ".json");
+        if (!File.Exists(assetIndexPath))
+            throw new FileNotFoundException("Не найдены игровые assets. Установщик Forge должен завершить загрузку ресурсов.", assetIndexPath);
+
+        var uuid = OfflineUuid(playerName);
+        var substitutions = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["${auth_player_name}"] = playerName,
+            ["${version_name}"] = versionId,
+            ["${game_directory}"] = game,
+            ["${assets_root}"] = Path.Combine(game, "assets"),
+            ["${assets_index_name}"] = assetIndexId,
+            ["${auth_uuid}"] = uuid,
+            ["${auth_access_token}"] = "0",
+            ["${clientid}"] = "",
+            ["${auth_xuid}"] = "",
+            ["${user_type}"] = "legacy",
+            ["${version_type}"] = "release",
+            ["${natives_directory}"] = nativesDirectory,
+            ["${launcher_name}"] = "AcIvllasLauncher",
+            ["${launcher_version}"] = "1.0",
+            ["${library_directory}"] = Path.Combine(game, "libraries"),
+            ["${classpath_separator}"] = Path.PathSeparator.ToString(),
+            ["${classpath}"] = string.Join(Path.PathSeparator, libraries.Append(clientJar))
+        };
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = java,
+            WorkingDirectory = game,
+            UseShellExecute = false,
+            CreateNoWindow = false
+        };
+        AddArguments(baseProfile, "jvm", substitutions, startInfo.ArgumentList);
+        AddArguments(forge, "jvm", substitutions, startInfo.ArgumentList);
+        if (!startInfo.ArgumentList.Any(x => x.StartsWith("-Xmx", StringComparison.Ordinal)))
+            startInfo.ArgumentList.Add("-Xmx2G");
+        if (!startInfo.ArgumentList.Any(x => x.StartsWith("-Djava.library.path=", StringComparison.Ordinal)))
+            startInfo.ArgumentList.Add("-Djava.library.path=" + nativesDirectory);
+        startInfo.ArgumentList.Add("-cp");
+        startInfo.ArgumentList.Add(string.Join(Path.PathSeparator, libraries.Append(clientJar)));
+
+        var mainClass = GetString(forge, "mainClass") ?? GetString(baseProfile, "mainClass")
+            ?? throw new InvalidDataException("В профиле отсутствует mainClass.");
+        startInfo.ArgumentList.Add(mainClass);
+        AddArguments(baseProfile, "game", substitutions, startInfo.ArgumentList);
+        AddArguments(forge, "game", substitutions, startInfo.ArgumentList);
+
+        if (!startInfo.ArgumentList.Contains("--username"))
+        {
+            startInfo.ArgumentList.Add("--username"); startInfo.ArgumentList.Add(playerName);
+            startInfo.ArgumentList.Add("--version"); startInfo.ArgumentList.Add(versionId);
+            startInfo.ArgumentList.Add("--gameDir"); startInfo.ArgumentList.Add(game);
+            startInfo.ArgumentList.Add("--assetsDir"); startInfo.ArgumentList.Add(Path.Combine(game, "assets"));
+            startInfo.ArgumentList.Add("--assetIndex"); startInfo.ArgumentList.Add(assetIndexId);
+            startInfo.ArgumentList.Add("--uuid"); startInfo.ArgumentList.Add(uuid);
+            startInfo.ArgumentList.Add("--accessToken"); startInfo.ArgumentList.Add("0");
+            startInfo.ArgumentList.Add("--userType"); startInfo.ArgumentList.Add("legacy");
+            startInfo.ArgumentList.Add("--versionType"); startInfo.ArgumentList.Add("release");
+        }
+
+        return Process.Start(startInfo) ?? throw new InvalidOperationException("Не удалось запустить Minecraft.");
+    }
+
+    private static string FindForgeProfile(string game)
+    {
+        var versions = Path.Combine(game, "versions");
+        if (!Directory.Exists(versions)) throw new DirectoryNotFoundException("Папка versions не найдена. Сначала установите Forge.");
+        var profile = Directory.GetDirectories(versions, "1.20.1-forge-*")
+            .Select(x => Path.Combine(x, Path.GetFileName(x) + ".json"))
+            .Where(File.Exists)
+            .OrderByDescending(File.GetLastWriteTimeUtc)
+            .FirstOrDefault();
+        return profile ?? throw new FileNotFoundException("Не найден установленный профиль Forge для Minecraft 1.20.1.");
+    }
+
+    private static void AddLibraries(JsonElement profile, string game, List<string> result)
+    {
+        if (!profile.TryGetProperty("libraries", out var libs) || libs.ValueKind != JsonValueKind.Array) return;
+        foreach (var library in libs.EnumerateArray())
+        {
+            if (!IsAllowed(library)) continue;
+            if (!library.TryGetProperty("downloads", out var downloads) ||
+                !downloads.TryGetProperty("artifact", out var artifact) ||
+                !artifact.TryGetProperty("path", out var pathValue)) continue;
+            var relative = pathValue.GetString();
+            if (string.IsNullOrWhiteSpace(relative)) continue;
+            var libraryRoot = Path.GetFullPath(Path.Combine(game, "libraries"));
+            var full = Path.GetFullPath(Path.Combine(libraryRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+            if (!full.StartsWith(libraryRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Unsafe library path.");
+            if (!File.Exists(full)) throw new FileNotFoundException("Не найдена библиотека Minecraft/Forge: " + relative, full);
+            if (!result.Contains(full, StringComparer.OrdinalIgnoreCase)) result.Add(full);
+        }
+    }
+
+    private static void ExtractNatives(JsonElement profile, string game, string destination)
+    {
+        if (!profile.TryGetProperty("libraries", out var libs) || libs.ValueKind != JsonValueKind.Array) return;
+        foreach (var library in libs.EnumerateArray())
+        {
+            if (!IsAllowed(library) || !library.TryGetProperty("natives", out var natives) ||
+                !natives.TryGetProperty("windows", out var classifierValue)) continue;
+            var classifier = classifierValue.GetString()?.Replace("${arch}", Environment.Is64BitOperatingSystem ? "64" : "32");
+            if (classifier is null || !library.TryGetProperty("downloads", out var downloads) ||
+                !downloads.TryGetProperty("classifiers", out var classifiers) ||
+                !classifiers.TryGetProperty(classifier, out var native) ||
+                !native.TryGetProperty("path", out var pathValue)) continue;
+            var relative = pathValue.GetString();
+            if (string.IsNullOrWhiteSpace(relative)) continue;
+            var libraryRoot = Path.GetFullPath(Path.Combine(game, "libraries"));
+            var archive = Path.GetFullPath(Path.Combine(libraryRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+            if (!archive.StartsWith(libraryRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Unsafe native library path.");
+            if (!File.Exists(archive)) throw new FileNotFoundException("Не найдена native-библиотека: " + relative, archive);
+            using var zip = ZipFile.OpenRead(archive);
+            foreach (var entry in zip.Entries)
+            {
+                if (entry.FullName.StartsWith("META-INF/", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(entry.Name)) continue;
+                var target = Path.GetFullPath(Path.Combine(destination, entry.FullName));
+                if (!target.StartsWith(Path.GetFullPath(destination) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Unsafe native archive entry.");
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                entry.ExtractToFile(target, overwrite: true);
+            }
+        }
+    }
+
+    private static bool IsAllowed(JsonElement item)
+    {
+        if (!item.TryGetProperty("rules", out var rules)) return true;
+        var allowed = false;
+        foreach (var rule in rules.EnumerateArray())
+        {
+            var matches = true;
+            if (rule.TryGetProperty("os", out var os) &&
+                os.TryGetProperty("name", out var name) &&
+                name.GetString() is { } osName && osName != "windows") matches = false;
+            if (rule.TryGetProperty("os", out os) &&
+                os.TryGetProperty("arch", out var arch) &&
+                arch.GetString() is { } archName &&
+                !((archName == "x86_64" && Environment.Is64BitOperatingSystem) ||
+                  (archName == "x86" && !Environment.Is64BitOperatingSystem))) matches = false;
+            if (matches && rule.TryGetProperty("action", out var action))
+                allowed = action.GetString() == "allow";
+        }
+        return allowed;
+    }
+
+    private static void AddArguments(JsonElement profile, string kind, Dictionary<string, string> substitutions, System.Collections.Generic.IList<string> output)
+    {
+        if (!profile.TryGetProperty("arguments", out var arguments) ||
+            !arguments.TryGetProperty(kind, out var values) || values.ValueKind != JsonValueKind.Array) return;
+        foreach (var item in values.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String)
+                AddValue(item.GetString()!, substitutions, output);
+            else if (item.ValueKind == JsonValueKind.Object && IsAllowed(item) &&
+                     item.TryGetProperty("value", out var value))
+            {
+                if (value.ValueKind == JsonValueKind.String) AddValue(value.GetString()!, substitutions, output);
+                else if (value.ValueKind == JsonValueKind.Array)
+                    foreach (var entry in value.EnumerateArray())
+                        if (entry.ValueKind == JsonValueKind.String) AddValue(entry.GetString()!, substitutions, output);
+            }
+        }
+    }
+
+    private static void AddValue(string value, Dictionary<string, string> substitutions, System.Collections.Generic.IList<string> output)
+    {
+        foreach (var pair in substitutions) value = value.Replace(pair.Key, pair.Value, StringComparison.Ordinal);
+        output.Add(value);
+    }
+
+    private static string? GetString(JsonElement element, string property) =>
+        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static bool TryGetProperty(JsonElement element, string property, out JsonElement value) =>
+        element.TryGetProperty(property, out value);
+
+    private static string OfflineUuid(string username)
+    {
+        var bytes = MD5.HashData(Encoding.UTF8.GetBytes("OfflinePlayer:" + username));
+        bytes[6] = (byte)((bytes[6] & 0x0F) | 0x30);
+        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
+        return new Guid(bytes, bigEndian: true).ToString("N");
+    }
+}
