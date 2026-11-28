@@ -41,7 +41,7 @@ public sealed class ManagedModsSynchronizer(LauncherApiClient apiClient)
             {
                 var relative = entry.FullName.Replace('\\', '/');
                 if (relative.StartsWith('/') || relative.Contains(':') ||
-                    relative.Split('/').Any(part => part == ".."))
+                    relative.Split('/').Any(part => part is ".." or "."))
                     throw new InvalidDataException("The published build contains an unsafe path.");
                 var unixType = (entry.ExternalAttributes >> 16) & 0xF000;
                 if (unixType == 0xA000)
