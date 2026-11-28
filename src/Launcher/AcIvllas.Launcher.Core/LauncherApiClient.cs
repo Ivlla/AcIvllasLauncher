@@ -38,6 +38,14 @@ public sealed class LauncherApiClient(HttpClient httpClient)
             ?? throw new InvalidOperationException("Empty proof response.");
     }
 
+    public async Task ReportSecurityEventAsync(string accessToken, string eventType, object details, CancellationToken ct = default)
+    {
+        using var message = CreateAuthorizedRequest(HttpMethod.Post, "v1/security/events", accessToken);
+        message.Content = JsonContent.Create(new { eventType, details });
+        using var response = await httpClient.SendAsync(message, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
     private HttpRequestMessage CreateAuthorizedRequest(HttpMethod method, string path, string accessToken)
     {
         if (string.IsNullOrWhiteSpace(accessToken))
