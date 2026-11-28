@@ -3,11 +3,14 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text;
 
 namespace AcIvllas.Bootstrapper;
 
 public sealed class ForgeProfileLauncher
 {
+    public string? LastLogPath { get; private set; }
+
     // Features exposed by this launcher when evaluating conditional client.json arguments.
     private static readonly IReadOnlyDictionary<string, bool> LauncherFeatures =
         new Dictionary<string, bool>(StringComparer.Ordinal)
@@ -75,7 +78,8 @@ public sealed class ForgeProfileLauncher
             ["${clientid}"] = "",
             ["${auth_xuid}"] = "",
             ["${user_type}"] = "legacy",
-            ["${version_type}"] = "release",
+            ["${version_type}"] = GetString(baseProfile, "type") ?? "release",
+            ["${user_properties}"] = "{}",
             ["${natives_directory}"] = nativesDirectory,
             ["${launcher_name}"] = "AcIvllasLauncher",
             ["${launcher_version}"] = "1.0",
@@ -96,10 +100,13 @@ public sealed class ForgeProfileLauncher
             FileName = java,
             WorkingDirectory = game,
             UseShellExecute = false,
-            CreateNoWindow = false
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
         };
         AddArguments(baseProfile, "jvm", substitutions, startInfo.ArgumentList);
         AddArguments(forge, "jvm", substitutions, startInfo.ArgumentList);
+        AddLoggingArgument(forge, baseProfile, game, substitutions, startInfo.ArgumentList);
         if (!startInfo.ArgumentList.Any(x => x.StartsWith("-Xmx", StringComparison.Ordinal)))
             startInfo.ArgumentList.Add("-Xmx2G");
         if (!startInfo.ArgumentList.Any(x => x.StartsWith("-Djava.library.path=", StringComparison.Ordinal)))
@@ -134,7 +141,63 @@ public sealed class ForgeProfileLauncher
             startInfo.ArgumentList.Add("--versionType"); startInfo.ArgumentList.Add("release");
         }
 
-        return Process.Start(startInfo) ?? throw new InvalidOperationException("Не удалось запустить Minecraft.");
+        var logDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "AcIvllasLauncher", "logs");
+        Directory.CreateDirectory(logDirectory);
+        LastLogPath = Path.Combine(logDirectory, $"minecraft-{${DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}}.log");
+
+        var writer = new StreamWriter(
+            new FileStream(LastLogPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite),
+            new UTF8Encoding(false))
+        {
+            AutoFlush = true
+        };
+        var writerLock = new object();
+        var remainingStreams = 2;
+
+        void WriteLog(string prefix, string? line)
+        {
+            if (line is null)
+            {
+                if (Interlocked.Decrement(ref remainingStreams) == 0)
+                {
+                    lock (writerLock)
+                    {
+                        writer.Flush();
+                        writer.Dispose();
+                    }
+                }
+                return;
+            }
+
+            lock (writerLock)
+                writer.WriteLine($"[{DateTimeOffset.Now:O}] {prefix}{line}");
+        }
+
+        var process = new Process
+        {
+            StartInfo = startInfo,
+            EnableRaisingEvents = true
+        };
+        process.OutputDataReceived += (_, args) => WriteLog("", args.Data);
+        process.ErrorDataReceived += (_, args) => WriteLog("[stderr] ", args.Data);
+
+        try
+        {
+            if (!process.Start())
+                throw new InvalidOperationException("Не удалось запустить Minecraft.");
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            return process;
+        }
+        catch
+        {
+            lock (writerLock)
+                writer.Dispose();
+            process.Dispose();
+            throw;
+        }
     }
 
     public bool IsInstalled(string gameDirectory)
@@ -173,11 +236,13 @@ public sealed class ForgeProfileLauncher
         foreach (var library in libs.EnumerateArray())
         {
             if (!IsAllowed(library)) continue;
-            if (!library.TryGetProperty("downloads", out var downloads) ||
-                !downloads.TryGetProperty("artifact", out var artifact) ||
-                !artifact.TryGetProperty("path", out var pathValue)) continue;
-            var relative = pathValue.GetString();
-            if (string.IsNullOrWhiteSpace(relative)) continue;
+            JsonElement artifact = default;
+            var hasArtifact = library.TryGetProperty("downloads", out var downloads) &&
+                              downloads.TryGetProperty("artifact", out artifact);
+            var relative = hasArtifact ? GetString(artifact, "path") : null;
+            relative ??= MavenCoordinateToPath(GetString(library, "name"));
+            if (string.IsNullOrWhiteSpace(relative))
+                throw new InvalidDataException("Forge profile contains a library without a resolvable Maven path.");
             var libraryRoot = Path.GetFullPath(Path.Combine(game, "libraries"));
             var full = Path.GetFullPath(Path.Combine(libraryRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
             if (!full.StartsWith(libraryRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
@@ -255,6 +320,61 @@ public sealed class ForgeProfileLauncher
                 allowed = action.GetString() == "allow";
         }
         return allowed;
+    }
+
+    private static void AddLoggingArgument(
+        JsonElement forge,
+        JsonElement baseProfile,
+        string gameDirectory,
+        Dictionary<string, string> substitutions,
+        System.Collections.Generic.IList<string> output)
+    {
+        var logging = TryGetProperty(forge, "logging", out var forgeLogging)
+            ? forgeLogging
+            : TryGetProperty(baseProfile, "logging", out var baseLogging) ? baseLogging : default;
+
+        if (logging.ValueKind != JsonValueKind.Object ||
+            !TryGetProperty(logging, "client", out var client) ||
+            !TryGetProperty(client, "file", out var file))
+            return;
+
+        var id = GetString(file, "id");
+        var argument = GetString(client, "argument");
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(argument))
+            return;
+
+        var configPath = Path.GetFullPath(Path.Combine(gameDirectory, "assets", "log_configs", id));
+        var logRoot = Path.GetFullPath(Path.Combine(gameDirectory, "assets", "log_configs")) +
+                      Path.DirectorySeparatorChar;
+        if (!configPath.StartsWith(logRoot, StringComparison.OrdinalIgnoreCase) || !File.Exists(configPath))
+            return;
+
+        substitutions["${path}"] = configPath;
+        AddValue(argument, substitutions, output);
+    }
+
+    private static string? MavenCoordinateToPath(string? coordinate)
+    {
+        if (string.IsNullOrWhiteSpace(coordinate))
+            return null;
+
+        var extension = "jar";
+        var at = coordinate.IndexOf('@');
+        if (at >= 0)
+        {
+            extension = coordinate[(at + 1)..];
+            coordinate = coordinate[..at];
+        }
+
+        var parts = coordinate.Split(':');
+        if (parts.Length is < 3 or > 4 || parts.Any(string.IsNullOrWhiteSpace))
+            return null;
+
+        var group = parts[0].Replace('.', '/');
+        var artifact = parts[1];
+        var version = parts[2];
+        var classifier = parts.Length == 4 ? "-" + parts[3] : string.Empty;
+        return $"{group}/{artifact}/{version}/{artifact}-{version}{classifier}.{extension}";
     }
 
     private static void AddArguments(JsonElement profile, string kind, Dictionary<string, string> substitutions, System.Collections.Generic.IList<string> output)
