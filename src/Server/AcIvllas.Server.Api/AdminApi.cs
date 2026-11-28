@@ -225,10 +225,105 @@ public static class AdminApi
             while (await rd.ReadAsync(ct)) rows.Add(new { id=rd.GetGuid(0), username=rd.IsDBNull(1)?null:rd.GetString(1), type=rd.GetString(2), severity=rd.GetString(3), details=rd.GetFieldValue<JsonDocument>(4).RootElement, createdAt=rd.GetDateTime(5) });
             return Results.Ok(rows);
         });
+
+        app.MapGet("/v1/admin/devices", async (HttpRequest request, Database db, CancellationToken ct) =>
+        {
+            if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
+            await using var c = await db.OpenConnectionAsync(ct);
+            await using var cmd = new NpgsqlCommand("""
+                SELECT d.fingerprint_hash, d.signal_count, d.first_seen_at, d.last_seen_at,
+                       string_agg(DISTINCT a.username, ', ' ORDER BY a.username),
+                       EXISTS(SELECT 1 FROM device_bans b WHERE b.fingerprint_hash=d.fingerprint_hash AND b.revoked_at IS NULL)
+                FROM device_fingerprints d JOIN accounts a ON a.id=d.account_id
+                GROUP BY d.fingerprint_hash,d.signal_count,d.first_seen_at,d.last_seen_at
+                ORDER BY d.last_seen_at DESC LIMIT 1000
+                """, c);
+            await using var rd = await cmd.ExecuteReaderAsync(ct);
+            var rows = new List<object>();
+            while (await rd.ReadAsync(ct)) rows.Add(new { fingerprintHash=rd.GetString(0), signalCount=rd.GetInt16(1), firstSeen=rd.GetDateTime(2), lastSeen=rd.GetDateTime(3), accounts=rd.GetString(4), banned=rd.GetBoolean(5) });
+            return Results.Ok(rows);
+        });
+
+        app.MapPost("/v1/admin/device-bans", async (DeviceBanRequest body, HttpRequest request, Database db, CancellationToken ct) =>
+        {
+            var admin = await AuthenticateAdminAsync(request, db, ct);
+            if (admin is null) return Results.Unauthorized();
+            if (string.IsNullOrWhiteSpace(body.FingerprintHash) || !System.Text.RegularExpressions.Regex.IsMatch(body.FingerprintHash, "^[a-fA-F0-9]{64}$"))
+                return Results.BadRequest(new { error = "Fingerprint must be a SHA-256 hex digest." });
+            var reason = (body.Reason ?? "").Trim();
+            if (reason.Length is < 3 or > 500) return Results.BadRequest(new { error = "Reason must contain 3-500 characters." });
+            await using var c = await db.OpenConnectionAsync(ct);
+            await using var cmd = new NpgsqlCommand("""
+                INSERT INTO device_bans(fingerprint_hash,reason,actor_account_id)
+                VALUES(@hash,@reason,@actor)
+                ON CONFLICT(fingerprint_hash) DO UPDATE SET reason=EXCLUDED.reason, actor_account_id=EXCLUDED.actor_account_id, created_at=now(), revoked_at=NULL
+                """, c);
+            cmd.Parameters.AddWithValue("hash", body.FingerprintHash.ToLowerInvariant());
+            cmd.Parameters.AddWithValue("reason", reason);
+            cmd.Parameters.AddWithValue("actor", admin.Value);
+            await cmd.ExecuteNonQueryAsync(ct);
+            return Results.Ok(new { banned = true });
+        });
+
+        app.MapPost("/v1/admin/device-bans/{fingerprintHash}/revoke", async (string fingerprintHash, HttpRequest request, Database db, CancellationToken ct) =>
+        {
+            if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(fingerprintHash, "^[a-fA-F0-9]{64}$")) return Results.BadRequest();
+            await using var c = await db.OpenConnectionAsync(ct);
+            await using var cmd = new NpgsqlCommand("UPDATE device_bans SET revoked_at=now() WHERE fingerprint_hash=@hash AND revoked_at IS NULL", c);
+            cmd.Parameters.AddWithValue("hash", fingerprintHash.ToLowerInvariant());
+            return await cmd.ExecuteNonQueryAsync(ct) == 0 ? Results.NotFound() : Results.Ok(new { revoked = true });
+        });
     }
 
     public static void MapClientApi(this WebApplication app)
     {
+        app.MapPost("/v1/security/device", async (DeviceRegistrationRequest body, HttpRequest request, Database db, CancellationToken ct) =>
+        {
+            var account = await AuthenticatePlayerAsync(request, db, ct);
+            if (account is null) return Results.Unauthorized();
+            if (string.IsNullOrWhiteSpace(body.FingerprintHash) ||
+                !System.Text.RegularExpressions.Regex.IsMatch(body.FingerprintHash, "^[a-fA-F0-9]{64}$") ||
+                body.SignalCount is < 2 or > 5)
+                return Results.BadRequest(new { error = "Invalid device fingerprint." });
+            var fingerprint = body.FingerprintHash.ToLowerInvariant();
+            var token = request.Headers.Authorization.ToString()[7..].Trim();
+            var tokenHash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token));
+            await using var c = await db.OpenConnectionAsync(ct);
+            await using var check = new NpgsqlCommand("SELECT reason FROM device_bans WHERE fingerprint_hash=@hash AND revoked_at IS NULL", c);
+            check.Parameters.AddWithValue("hash", fingerprint);
+            var banReason = await check.ExecuteScalarAsync(ct) as string;
+            if (banReason is not null)
+            {
+                await using var log = new NpgsqlCommand("INSERT INTO security_events(id,account_id,event_type,severity,details) VALUES(@id,@account,'hardware_ban_attempt','critical',jsonb_build_object('fingerprintHash',@hash))", c);
+                log.Parameters.AddWithValue("id", Guid.NewGuid()); log.Parameters.AddWithValue("account", account.Value); log.Parameters.AddWithValue("hash", fingerprint);
+                await log.ExecuteNonQueryAsync(ct);
+                return Results.Problem("This device is blocked from the server.", statusCode: 403);
+            }
+            await using var upsert = new NpgsqlCommand("""
+                INSERT INTO device_fingerprints(id,account_id,fingerprint_hash,signal_count)
+                VALUES(@id,@account,@hash,@signals)
+                ON CONFLICT(account_id,fingerprint_hash) DO UPDATE SET last_seen_at=now(), signal_count=GREATEST(device_fingerprints.signal_count,EXCLUDED.signal_count)
+                """, c);
+            upsert.Parameters.AddWithValue("id", Guid.NewGuid()); upsert.Parameters.AddWithValue("account", account.Value);
+            upsert.Parameters.AddWithValue("hash", fingerprint); upsert.Parameters.AddWithValue("signals", (short)body.SignalCount);
+            await upsert.ExecuteNonQueryAsync(ct);
+            await using var bind = new NpgsqlCommand("UPDATE sessions SET device_fingerprint_hash=@hash WHERE token_hash=@token AND revoked_at IS NULL", c);
+            bind.Parameters.AddWithValue("hash", fingerprint); bind.Parameters.AddWithValue("token", tokenHash);
+            await bind.ExecuteNonQueryAsync(ct);
+            await using var linked = new NpgsqlCommand("SELECT count(DISTINCT account_id) FROM device_fingerprints WHERE fingerprint_hash=@hash", c);
+            linked.Parameters.AddWithValue("hash", fingerprint);
+            var linkedAccounts = Convert.ToInt32(await linked.ExecuteScalarAsync(ct));
+            if (linkedAccounts > 1)
+            {
+                await using var log = new NpgsqlCommand("INSERT INTO security_events(id,account_id,event_type,severity,details) VALUES(@id,@account,'device_shared_across_accounts','warning',jsonb_build_object('fingerprintHash',@hash,'linkedAccounts',@count))", c);
+                log.Parameters.AddWithValue("id", Guid.NewGuid()); log.Parameters.AddWithValue("account", account.Value);
+                log.Parameters.AddWithValue("hash", fingerprint); log.Parameters.AddWithValue("count", linkedAccounts);
+                await log.ExecuteNonQueryAsync(ct);
+            }
+            return Results.Ok(new { allowed = true, linkedAccounts, sharedDevice = linkedAccounts > 1 });
+        });
+
         app.MapPost("/v1/security/events", async (SecurityEventRequest body, HttpRequest request, Database db, CancellationToken ct) =>
         {
             var account = await AuthenticatePlayerAsync(request, db, ct);
@@ -355,5 +450,5 @@ public static class AdminApi
     }
 
     public sealed record BanRequest(string? Reason,DateTimeOffset? ExpiresAt);
-    public sealed record ModStateRequest(bool Enabled);
+    public sealed record ModStateRequest(bool Enabled);\n    public sealed record DeviceBanRequest(string FingerprintHash, string? Reason);\n    public sealed record DeviceRegistrationRequest(string FingerprintHash, int SignalCount);
 }
