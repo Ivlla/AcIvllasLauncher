@@ -110,6 +110,24 @@ public sealed class ForgeProfileLauncher
         return Process.Start(startInfo) ?? throw new InvalidOperationException("Не удалось запустить Minecraft.");
     }
 
+    public bool IsInstalled(string gameDirectory)
+    {
+        var game = Path.GetFullPath(gameDirectory);
+        try
+        {
+            _ = FindForgeProfile(game);
+            return true;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return false;
+        }
+    }
+
     private static string FindForgeProfile(string game)
     {
         var versions = Path.Combine(game, "versions");

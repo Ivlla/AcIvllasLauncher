@@ -212,6 +212,45 @@ public partial class MainWindow : Window
         LoginButton.Content = busy ? "Подождите..." : "Войти";
     }
 
+    private async Task<bool> EnsureForgeInstalledAsync(string java, string gameDirectory)
+    {
+        if (_gameLauncher.IsInstalled(gameDirectory))
+            return true;
+
+        var choice = MessageBox.Show(this,
+            "В выбранной папке игры не найден Forge для Minecraft 1.20.1.\n\n" +
+            "Чтобы продолжить, выберите официальный Forge Installer. В его окне нажмите Install client " +
+            "и укажите эту папку игры:\n" + gameDirectory + "\n\n" +
+            "После завершения установки лаунчер продолжит запуск Minecraft.",
+            "Forge не установлен", MessageBoxButton.OKCancel, MessageBoxImage.Information);
+        if (choice != MessageBoxResult.OK)
+            return false;
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "Выбери официальный установщик Forge для Minecraft 1.20.1",
+            Filter = "Forge installer (*.jar)|*.jar",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true)
+            return false;
+
+        SetStatus("Ожидание установки Forge. В окне установщика выбери Install client и нужную папку игры...", false);
+        using var process = await Task.Run(() => _forgeInstaller.StartOfficialInstaller(java, dialog.FileName));
+        await process.WaitForExitAsync();
+
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException($"Установщик Forge завершился с кодом {process.ExitCode}.");
+
+        if (!_gameLauncher.IsInstalled(gameDirectory))
+            throw new InvalidOperationException(
+                "Установщик завершился, но профиль Forge не найден в выбранной папке. " +
+                "Проверь, что выбрал Install client и указал именно папку: " + gameDirectory);
+
+        return true;
+    }
+
     private async void InstallForgeButton_Click(object sender, RoutedEventArgs e)
     {
         if (!EnsureAuthenticated()) return;
@@ -238,12 +277,10 @@ public partial class MainWindow : Window
             if (process.ExitCode != 0)
                 throw new InvalidOperationException($"Установщик Forge завершился с кодом {process.ExitCode}.");
 
-            var versionsDirectory = Path.Combine(gameDirectory, "versions");
-            var installed = Directory.Exists(versionsDirectory)
-                && Directory.GetDirectories(versionsDirectory, "1.20.1-forge-*").Length > 0;
+            var installed = _gameLauncher.IsInstalled(gameDirectory);
             SetStatus(installed
                 ? "Профиль Forge 1.20.1 найден. Можно запускать игру."
-                : "Установщик закрылся, но профиль Forge не найден. Проверь, что выбрал Install client и правильную папку игры.", !installed);
+                : "Установщик закрылся, но профиль Forge не найден в выбранной папке. Проверь Install client и путь игры.", !installed);
         }
         catch (Exception ex)
         {
@@ -277,6 +314,14 @@ public partial class MainWindow : Window
             SetStatus("Синхронизация сборки и модов...", false);
             await _modsSynchronizer.SyncAsync(_accessToken ?? throw new InvalidOperationException("Session expired."),
                 gameDirectory, _optionalMods.Where(mod => mod.IsSelected).Select(mod => mod.Id));
+            SetStatus("Проверка установки Forge...", false);
+            if (!await EnsureForgeInstalledAsync(java, gameDirectory))
+            {
+                SetBusy(false);
+                SetStatus("Установка Forge отменена. Minecraft не запущен.", false);
+                return;
+            }
+
             SetStatus("Проверка Java и запуск игры...", false);
             var process = await Task.Run(() => _gameLauncher.Start(java, gameDirectory, playerName));
             _monitorCancellation?.Cancel();
