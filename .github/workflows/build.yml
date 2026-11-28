@@ -17,6 +17,15 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Restore
-        run: dotnet restore .\AcIvllasLauncher.sln
+        run: dotnet restore ./AcIvllasLauncher.sln
       - name: Build
-        run: dotnet build .\AcIvllasLauncher.sln --configuration Release --no-restore
+        run: dotnet build ./AcIvllasLauncher.sln --configuration Release --no-restore
+      - name: Publish self-contained Windows launcher
+        run: dotnet publish ./src/Launcher/AcIvllas.Launcher/AcIvllas.Launcher.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output ./artifacts/AcIvllasLauncher-win-x64
+      - name: Upload launcher artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AcIvllasLauncher-win-x64
+          path: ./artifacts/AcIvllasLauncher-win-x64/
+          if-no-files-found: error
+          retention-days: 14
