@@ -51,6 +51,13 @@ public sealed class ForgeProfileLauncher
         var libraries = new List<string>();
         AddLibraries(baseProfile, game, libraries);
         AddLibraries(forge, game, libraries);
+
+        // Forge's patched client JAR carries the Minecraft module. Do not put the
+        // vanilla versions/<minecraftVersion>/<minecraftVersion>.jar on the launch
+        // classpath: SecureJarHandler can discover it as the extra module _1._20._1.
+        var forgeClientJar = FindForgePatchedClientJar(game, parentId, libraries);
+        var launchClasspath = BuildLaunchClasspath(libraries, forgeClientJar, clientJar);
+
         var nativesDirectory = Path.Combine(game, "natives", versionId);
         Directory.CreateDirectory(nativesDirectory);
         ExtractNatives(baseProfile, game, nativesDirectory);
@@ -85,7 +92,7 @@ public sealed class ForgeProfileLauncher
             ["${launcher_version}"] = "1.0",
             ["${library_directory}"] = Path.Combine(game, "libraries"),
             ["${classpath_separator}"] = Path.PathSeparator.ToString(),
-            ["${classpath}"] = string.Join(Path.PathSeparator, libraries.Append(clientJar)),
+            ["${classpath}"] = launchClasspath,
             // Minecraft 1.20+ adds these launcher substitutions to its game arguments.
             ["${resolution_width}"] = "854",
             ["${resolution_height}"] = "480",
@@ -106,13 +113,20 @@ public sealed class ForgeProfileLauncher
         };
         AddArguments(baseProfile, "jvm", substitutions, startInfo.ArgumentList);
         AddArguments(forge, "jvm", substitutions, startInfo.ArgumentList);
+
+        // Forge's module path must not contain the vanilla version JAR. If it does,
+        // Java derives an automatic module name such as "_1._20._1", which collides
+        // with Forge's transformed "minecraft" module because both export net.minecraft.*.
+        // Keep the patched Forge client JAR on the regular -cp below, but remove the vanilla JAR from -p/--module-path.
+        RemoveClientJarFromModulePath(startInfo.ArgumentList, clientJar);
+
         AddLoggingArgument(forge, baseProfile, game, substitutions, startInfo.ArgumentList);
         if (!startInfo.ArgumentList.Any(x => x.StartsWith("-Xmx", StringComparison.Ordinal)))
             startInfo.ArgumentList.Add("-Xmx2G");
         if (!startInfo.ArgumentList.Any(x => x.StartsWith("-Djava.library.path=", StringComparison.Ordinal)))
             startInfo.ArgumentList.Add("-Djava.library.path=" + nativesDirectory);
         startInfo.ArgumentList.Add("-cp");
-        startInfo.ArgumentList.Add(string.Join(Path.PathSeparator, libraries.Append(clientJar)));
+        startInfo.ArgumentList.Add(launchClasspath);
 
         var mainClass = GetString(forge, "mainClass") ?? GetString(baseProfile, "mainClass")
             ?? throw new InvalidDataException("В профиле отсутствует mainClass.");
@@ -436,6 +450,115 @@ public sealed class ForgeProfileLauncher
 
             arguments[i] = value;
         }
+    }
+
+    private static string FindForgePatchedClientJar(
+        string game,
+        string minecraftVersion,
+        IReadOnlyCollection<string> libraries)
+    {
+        static bool IsPatchedClientJar(string path)
+        {
+            var fileName = Path.GetFileName(path);
+            return (fileName.StartsWith("forge-", StringComparison.OrdinalIgnoreCase) &&
+                    fileName.EndsWith("-client.jar", StringComparison.OrdinalIgnoreCase)) ||
+                   (fileName.StartsWith("client-", StringComparison.OrdinalIgnoreCase) &&
+                    fileName.EndsWith("-srg.jar", StringComparison.OrdinalIgnoreCase));
+        }
+
+        var candidates = libraries.Where(IsPatchedClientJar).ToList();
+        var libraryRoot = Path.Combine(game, "libraries");
+        var forgeRoot = Path.Combine(libraryRoot, "net", "minecraftforge", "forge");
+        var minecraftClientRoot = Path.Combine(libraryRoot, "net", "minecraft", "client");
+
+        if (Directory.Exists(forgeRoot))
+            candidates.AddRange(Directory.EnumerateFiles(forgeRoot, "forge-*-client.jar", SearchOption.AllDirectories));
+        if (Directory.Exists(minecraftClientRoot))
+            candidates.AddRange(Directory.EnumerateFiles(minecraftClientRoot, "client-*-srg.jar", SearchOption.AllDirectories));
+
+        var selected = candidates
+            .Where(File.Exists)
+            .Where(path => path.Contains(minecraftVersion, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            // Prefer the SRG-mapped Minecraft client: Forge ignore lists may exclude forge- prefixed JARs.
+            .OrderByDescending(path => Path.GetFileName(path).StartsWith("client-", StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(File.GetLastWriteTimeUtc)
+            .FirstOrDefault();
+
+        return selected ?? throw new FileNotFoundException(
+            $"Не найден подготовленный Forge client JAR для Minecraft {minecraftVersion}. " +
+            "Переустановите Forge через установщик AcIvllas Launcher.");
+    }
+
+    private static string BuildLaunchClasspath(
+        IEnumerable<string> libraries,
+        string forgeClientJar,
+        string vanillaClientJar)
+    {
+        var entries = libraries
+            .Where(path => !PathsEqual(path, vanillaClientJar))
+            .Append(forgeClientJar)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        return string.Join(Path.PathSeparator, entries);
+    }
+
+    private static bool PathsEqual(string left, string right)
+    {
+        try
+        {
+            return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static void RemoveClientJarFromModulePath(
+        System.Collections.Generic.IList<string> arguments,
+        string clientJar)
+    {
+        var fullClientJar = Path.GetFullPath(clientJar);
+
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            if (arguments[i] is "-p" or "--module-path")
+            {
+                if (i + 1 < arguments.Count)
+                    arguments[i + 1] = RemoveModulePathEntry(arguments[i + 1], fullClientJar);
+                i++;
+                continue;
+            }
+
+            const string modulePathPrefix = "--module-path=";
+            if (arguments[i].StartsWith(modulePathPrefix, StringComparison.Ordinal))
+            {
+                var value = arguments[i][modulePathPrefix.Length..];
+                arguments[i] = modulePathPrefix + RemoveModulePathEntry(value, fullClientJar);
+            }
+        }
+    }
+
+    private static string RemoveModulePathEntry(string modulePath, string fullClientJar)
+    {
+        var entries = modulePath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        var filtered = entries.Where(entry =>
+        {
+            try
+            {
+                return !string.Equals(
+                    Path.GetFullPath(entry),
+                    fullClientJar,
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                // Leave malformed or non-filesystem module path entries untouched.
+                return true;
+            }
+        });
+
+        return string.Join(Path.PathSeparator, filtered);
     }
 
     private static void RemoveFlag(System.Collections.Generic.IList<string> arguments, string option)
