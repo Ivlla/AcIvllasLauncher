@@ -8,6 +8,18 @@ namespace AcIvllas.Bootstrapper;
 
 public sealed class ForgeProfileLauncher
 {
+    // Features exposed by this launcher when evaluating conditional client.json arguments.
+    private static readonly IReadOnlyDictionary<string, bool> LauncherFeatures =
+        new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["is_demo_user"] = false,
+            ["has_custom_resolution"] = true,
+            ["has_quick_plays_support"] = true,
+            ["is_quick_play_singleplayer"] = false,
+            ["is_quick_play_multiplayer"] = false,
+            ["is_quick_play_realms"] = false
+        };
+
     public Process Start(string javaExecutable, string gameDirectory, string playerName)
     {
         if (string.IsNullOrWhiteSpace(playerName) || playerName.Length > 16 ||
@@ -69,7 +81,14 @@ public sealed class ForgeProfileLauncher
             ["${launcher_version}"] = "1.0",
             ["${library_directory}"] = Path.Combine(game, "libraries"),
             ["${classpath_separator}"] = Path.PathSeparator.ToString(),
-            ["${classpath}"] = string.Join(Path.PathSeparator, libraries.Append(clientJar))
+            ["${classpath}"] = string.Join(Path.PathSeparator, libraries.Append(clientJar)),
+            // Minecraft 1.20+ adds these launcher substitutions to its game arguments.
+            ["${resolution_width}"] = "854",
+            ["${resolution_height}"] = "480",
+            ["${quickPlayPath}"] = Path.Combine("quickPlay", "log.json"),
+            ["${quickPlaySingleplayer}"] = "",
+            ["${quickPlayMultiplayer}"] = "",
+            ["${quickPlayRealms}"] = ""
         };
 
         var startInfo = new ProcessStartInfo
@@ -93,6 +112,14 @@ public sealed class ForgeProfileLauncher
         startInfo.ArgumentList.Add(mainClass);
         AddArguments(baseProfile, "game", substitutions, startInfo.ArgumentList);
         AddArguments(forge, "game", substitutions, startInfo.ArgumentList);
+
+        // These arguments are only useful when the launcher explicitly requests a world/server
+        // to open. AcIvllasLauncher currently launches to the main menu, so omit them entirely.
+        RemoveOptionAndValue(startInfo.ArgumentList, "--quickPlaySingleplayer");
+        RemoveOptionAndValue(startInfo.ArgumentList, "--quickPlayMultiplayer");
+        RemoveOptionAndValue(startInfo.ArgumentList, "--quickPlayRealms");
+
+        Directory.CreateDirectory(Path.Combine(game, "quickPlay"));
 
         if (!startInfo.ArgumentList.Contains("--username"))
         {
@@ -207,6 +234,23 @@ public sealed class ForgeProfileLauncher
                 arch.GetString() is { } archName &&
                 !((archName == "x86_64" && Environment.Is64BitOperatingSystem) ||
                   (archName == "x86" && !Environment.Is64BitOperatingSystem))) matches = false;
+            // Minecraft client.json uses feature rules as well as OS rules.
+            // Unknown features are not enabled by this launcher.
+            if (matches && rule.TryGetProperty("features", out var features) &&
+                features.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var feature in features.EnumerateObject())
+                {
+                    if (feature.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
+                        !LauncherFeatures.TryGetValue(feature.Name, out var enabled) ||
+                        enabled != feature.Value.GetBoolean())
+                    {
+                        matches = false;
+                        break;
+                    }
+                }
+            }
+
             if (matches && rule.TryGetProperty("action", out var action))
                 allowed = action.GetString() == "allow";
         }
@@ -229,6 +273,19 @@ public sealed class ForgeProfileLauncher
                     foreach (var entry in value.EnumerateArray())
                         if (entry.ValueKind == JsonValueKind.String) AddValue(entry.GetString()!, substitutions, output);
             }
+        }
+    }
+
+    private static void RemoveOptionAndValue(System.Collections.Generic.IList<string> arguments, string option)
+    {
+        for (var i = arguments.Count - 1; i >= 0; i--)
+        {
+            if (!string.Equals(arguments[i], option, StringComparison.Ordinal))
+                continue;
+
+            arguments.RemoveAt(i);
+            if (i < arguments.Count && !arguments[i].StartsWith("--", StringComparison.Ordinal))
+                arguments.RemoveAt(i);
         }
     }
 
