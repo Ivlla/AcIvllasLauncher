@@ -29,7 +29,7 @@ The WPF launcher project is `src/Launcher/AcIvllas.Launcher`. Forge installation
 5. Select only the optional mods approved by the server administrator.
 6. Click **Launch Minecraft**. The launcher downloads the published build, verifies its SHA-256, safely extracts it into the game directory, installs required mods and selected approved optional mods, and moves all other local JARs out of the active `mods` folder into quarantine.
 
-The build ZIP must contain files with paths relative to the Minecraft game directory (for example `versions/...`, `libraries/...`, `assets/...`, and configuration files). Do not include a `mods/` directory in the build ZIP: upload each mod separately through the admin panel and classify it as required or optional. The launcher manages the active `mods` directory from this administrator-approved list only. The interactive official Forge installer remains available as a manual recovery option.
+The build ZIP must contain files with paths relative to the Minecraft game directory (for example `versions/...`, `libraries/...`, `assets/...`, and server-managed configuration files). Do not include `mods/`, `saves/`, `screenshots/`, `logs/`, or player-specific `options.txt` in the build ZIP: the launcher reapplies the verified build on every launch. Upload each mod separately through the admin panel and classify it as required or optional. The launcher manages the active `mods` directory from this administrator-approved list only. The interactive official Forge installer remains available as a manual recovery option.
 
 The launcher currently creates an offline Minecraft identity using the nickname entered in the launcher. This works only with servers configured for offline-mode or a compatible custom authentication layer. It does **not** authenticate a Microsoft/Mojang account and cannot join a normal online-mode server. The API access token authorizes content downloads and security telemetry, but it is not sent to or validated by the Minecraft server. Therefore API login and hardware bans alone do not secure direct access to an offline-mode Minecraft server. Microsoft account authentication or a separately designed server-side authentication handshake is required before this can be used as a secure production launcher.
 
@@ -48,7 +48,7 @@ The panel currently provides:
 - security event history and basic server counters;
 - device fingerprint review, linked-account correlation, and hardware bans/unbans.
 
-Players cannot upload local mods through the launcher: the local optional-mod folder and player mod picker have been removed. The client content API exposes only the currently published build and enabled administrator-managed mods. Required/optional classification is controlled by staff. The launcher consumes the authenticated content manifest, verifies each downloaded file against its SHA-256 and expected size, installs required mods and selected administrator-approved optional mods, and quarantines unapproved local JARs before game launch.
+Players cannot upload or select arbitrary local mods through the launcher. The optional-mod picker displays only mods uploaded and enabled by administrators. The client content API exposes only the currently published build and enabled administrator-managed mods. Required/optional classification is controlled by staff. The launcher consumes the authenticated content manifest, verifies each downloaded file against its SHA-256 and expected size, installs required mods and selected administrator-approved optional mods, and quarantines unapproved local JARs before game launch.
 
 The launcher requests consent before device registration. It sends a SHA-256 digest derived from Windows MachineGuid, the system-volume serial, and (when available) the SMBIOS system UUID; the raw values are not sent or stored. The API binds the digest to the session, correlates reuse across accounts, and checks the administrator-maintained device ban list. This is a privacy-minimized risk signal, not hardware attestation: a determined attacker with control of Windows can spoof or reset identifiers. Do not treat it as impossible to bypass or as the sole basis for an automatic permanent ban.
 
@@ -56,7 +56,7 @@ Content files are stored outside the database in `ACIVLLAS_CONTENT_ROOT` (defaul
 
 ### Database migration
 
-For a fresh Docker database, `docker compose` mounts both schema scripts and PostgreSQL applies them on first initialization. For an existing database, apply the migrations manually in order:
+For a fresh Docker database, `docker compose` mounts all three schema scripts and PostgreSQL applies them on first initialization. For an existing database, apply the migrations manually in order:
 
 ```powershell
 docker compose -f deployment/docker/docker-compose.yml exec -T postgres psql -U acivllas -d acivllas -f /docker-entrypoint-initdb.d/002_admin_and_content.sql
@@ -85,5 +85,5 @@ The password is entered without echo and must be at least 12 characters. Do not 
 - Launcher-side injection telemetry inspects Java agent arguments, loaded native modules from user-writable download/desktop locations, and JAR manifests/classes associated with Java instrumentation (including the previously analyzed `net/java/n.class`, `net/java/f.class`, and `net/java/l.class` indicators). Findings are sent to the admin panel; they are not an automatic ban verdict.
 - Module enumeration cannot detect every manual-map or memory-only injection technique. Unknown modules, overlays, GPU drivers, and security tools can cause false positives. Use multiple signals and human review; do not permanently ban solely on one event.
 - The current launcher uses offline Minecraft identity; do not use it as an online-mode authentication solution.
-- Optional mod JARs can execute arbitrary code. The launcher does not certify third-party mods.
+- Mod JARs can execute arbitrary code. Only upload trusted, reviewed JARs as an administrator; the launcher verifies hashes but does not sandbox Java code.
 - The launcher is a development build. Test Forge installation, mod compatibility, and server connectivity before distributing it.
