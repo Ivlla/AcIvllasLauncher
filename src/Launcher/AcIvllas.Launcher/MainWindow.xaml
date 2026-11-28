@@ -39,34 +39,8 @@
                                 Background="#374151" Foreground="White" BorderThickness="0"
                                 Click="DownloadForgeButton_Click" Margin="0,0,0,18"/>
                         <Separator Background="#374151" Margin="0,0,0,14"/>
-                        <TextBlock Text="Дополнительные моды" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                        <TextBlock Text="Отметь моды, которые нужно подключить к следующему запуску."
-                                   Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                        <ListBox x:Name="OptionalModsList" Background="#111827" Foreground="#F9FAFB"
-                                 BorderThickness="0" MinHeight="90" MaxHeight="180"
-                                 ScrollViewer.VerticalScrollBarVisibility="Auto">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <CheckBox Content="{Binding DisplayName}" IsChecked="{Binding IsEnabled, Mode=TwoWay}"
-                                              Padding="6" Foreground="#F9FAFB"/>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                        <Grid Margin="0,8,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="10"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Button x:Name="RefreshModsButton" Grid.Column="0" Content="Обновить список"
-                                    Height="34" Background="#374151" Foreground="White" BorderThickness="0"
-                                    Click="RefreshModsButton_Click"/>
-                            <Button x:Name="OpenModsFolderButton" Grid.Column="2" Content="Открыть папку модов"
-                                    Height="34" Background="#374151" Foreground="White" BorderThickness="0"
-                                    Click="OpenModsFolderButton_Click"/>
-                        </Grid>
-                        <TextBlock Text="Помести .jar-файлы в папку optional-mods. Лаунчер копирует только выбранные моды и удаляет при отключении только собственные копии."
-                                   Foreground="#9CA3AF" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,14"/>
+                        <TextBlock Text="Сборка и моды управляются администрацией сервера. Игрок не может загружать или подключать собственные JAR-файлы."
+                                   Foreground="#93C5FD" TextWrapping="Wrap" Margin="0,0,0,16"/>
                         <Button x:Name="LaunchButton" Content="ЗАПУСТИТЬ MINECRAFT" Height="48"
                                 FontSize="15" FontWeight="SemiBold" Background="#16A34A"
                                 Foreground="White" BorderThickness="0" Click="LaunchButton_Click"/>
