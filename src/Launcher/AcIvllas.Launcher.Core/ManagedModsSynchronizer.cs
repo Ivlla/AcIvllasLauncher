@@ -17,22 +17,20 @@ public sealed class ManagedModsSynchronizer(LauncherApiClient apiClient)
         var gameRoot = Path.GetFullPath(gameDirectory);
         var stateDirectory = Path.Combine(gameRoot, ".acivllas");
         var markerPath = Path.Combine(stateDirectory, "build.json");
-        if (File.Exists(markerPath))
-        {
-            try
-            {
-                using var marker = JsonDocument.Parse(await File.ReadAllTextAsync(markerPath, cancellationToken));
-                if (marker.RootElement.TryGetProperty("sha256", out var hash) &&
-                    string.Equals(hash.GetString(), build.Sha256, StringComparison.OrdinalIgnoreCase))
-                    return;
-            }
-            catch (JsonException) { }
-        }
-
         var archivePath = Path.Combine(stateDirectory, "downloads", build.Id.ToString("N") + ".zip");
-        await apiClient.DownloadVerifiedFileAsync(accessToken, build.DownloadUrl, archivePath,
-            build.Sha256, build.Size, cancellationToken);
+        var cacheValid = false;
+        if (File.Exists(archivePath) && new FileInfo(archivePath).Length == build.Size)
+        {
+            await using var cached = File.OpenRead(archivePath);
+            var cachedHash = Convert.ToHexString(await SHA256.HashDataAsync(cached, cancellationToken)).ToLowerInvariant();
+            cacheValid = string.Equals(cachedHash, build.Sha256, StringComparison.OrdinalIgnoreCase);
+        }
+        if (!cacheValid)
+            await apiClient.DownloadVerifiedFileAsync(accessToken, build.DownloadUrl, archivePath,
+                build.Sha256, build.Size, cancellationToken);
 
+        // Re-apply the verified package on every launch so local edits to managed game files
+        // are not silently carried into a new session.
         var rootPrefix = gameRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         using (var archive = ZipFile.OpenRead(archivePath))
         {
@@ -77,7 +75,6 @@ public sealed class ManagedModsSynchronizer(LauncherApiClient apiClient)
         {
             build.Id, build.Version, build.Sha256, InstalledAt = DateTimeOffset.UtcNow
         }), cancellationToken);
-        File.Delete(archivePath);
     }
 
     public async Task SyncAsync(string accessToken, string gameDirectory, IEnumerable<Guid> selectedOptionalIds,
