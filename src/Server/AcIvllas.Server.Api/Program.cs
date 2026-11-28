@@ -24,6 +24,8 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.UseHttpsRedirection();
 app.UseRateLimiter();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));\napp.MapAdminApi();\napp.MapClientApi();
