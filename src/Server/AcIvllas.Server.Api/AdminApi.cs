@@ -59,7 +59,7 @@ public static class AdminApi
                 """, c);
             await using var rd = await cmd.ExecuteReaderAsync(ct);
             var rows = new List<object>();
-            while (await rd.ReadAsync(ct)) rows.Add(new { id = rd.GetGuid(0), username = rd.GetString(1), reason = rd.GetString(2), createdAt = rd.GetDateTime(3), expiresAt = rd.IsDBNull(4) ? null : rd.GetDateTime(4), revokedAt = rd.IsDBNull(5) ? null : rd.GetDateTime(5), actor = rd.IsDBNull(6) ? null : rd.GetString(6), active = rd.GetBoolean(7) });
+            while (await rd.ReadAsync(ct)) rows.Add(new { id = rd.GetGuid(0), username = rd.GetString(1), reason = rd.GetString(2), createdAt = rd.GetDateTime(3), expiresAt = rd.IsDBNull(4) ? (DateTime?)null : rd.GetDateTime(4), revokedAt = rd.IsDBNull(5) ? (DateTime?)null : rd.GetDateTime(5), actor = rd.IsDBNull(6) ? null : rd.GetString(6), active = rd.GetBoolean(7) });
             return Results.Ok(rows);
         });
 
