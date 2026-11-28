@@ -269,14 +269,33 @@ public static class AdminApi
             var reason = (body.Reason ?? "").Trim();
             if (reason.Length is < 3 or > 500) return Results.BadRequest(new { error = "Reason must contain 3-500 characters." });
             await using var c = await db.OpenConnectionAsync(ct);
+            var fingerprint = body.FingerprintHash.ToLowerInvariant();
+            string machineHash = string.Empty, volumeHash = string.Empty, smbiosHash = string.Empty;
+            await using (var lookup = new NpgsqlCommand("SELECT machine_guid_hash,volume_serial_hash,smbios_uuid_hash FROM device_fingerprints WHERE fingerprint_hash=@hash LIMIT 1", c))
+            {
+                lookup.Parameters.AddWithValue("hash", fingerprint);
+                await using var reader = await lookup.ExecuteReaderAsync(ct);
+                if (await reader.ReadAsync(ct))
+                {
+                    machineHash = reader.IsDBNull(0) ? string.Empty : reader.GetString(0);
+                    volumeHash = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+                    smbiosHash = reader.IsDBNull(2) ? string.Empty : reader.GetString(2);
+                }
+            }
             await using var cmd = new NpgsqlCommand("""
-                INSERT INTO device_bans(fingerprint_hash,reason,actor_account_id)
-                VALUES(@hash,@reason,@actor)
-                ON CONFLICT(fingerprint_hash) DO UPDATE SET reason=EXCLUDED.reason, actor_account_id=EXCLUDED.actor_account_id, created_at=now(), revoked_at=NULL
+                INSERT INTO device_bans(fingerprint_hash,reason,actor_account_id,machine_guid_hash,volume_serial_hash,smbios_uuid_hash)
+                VALUES(@hash,@reason,@actor,NULLIF(@machine,''),NULLIF(@volume,''),NULLIF(@smbios,''))
+                ON CONFLICT(fingerprint_hash) DO UPDATE SET
+                    reason=EXCLUDED.reason, actor_account_id=EXCLUDED.actor_account_id, created_at=now(), revoked_at=NULL,
+                    machine_guid_hash=EXCLUDED.machine_guid_hash, volume_serial_hash=EXCLUDED.volume_serial_hash,
+                    smbios_uuid_hash=EXCLUDED.smbios_uuid_hash
                 """, c);
-            cmd.Parameters.AddWithValue("hash", body.FingerprintHash.ToLowerInvariant());
+            cmd.Parameters.AddWithValue("hash", fingerprint);
             cmd.Parameters.AddWithValue("reason", reason);
             cmd.Parameters.AddWithValue("actor", admin.Value);
+            cmd.Parameters.AddWithValue("machine", machineHash);
+            cmd.Parameters.AddWithValue("volume", volumeHash);
+            cmd.Parameters.AddWithValue("smbios", smbiosHash);
             await cmd.ExecuteNonQueryAsync(ct);
             return Results.Ok(new { banned = true });
         });
