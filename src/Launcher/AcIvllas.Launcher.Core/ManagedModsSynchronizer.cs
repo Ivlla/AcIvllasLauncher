@@ -136,6 +136,14 @@ public sealed class ManagedModsSynchronizer(LauncherApiClient apiClient)
             if (File.Exists(quarantinePath))
                 quarantinePath = Path.Combine(quarantineDirectory, Guid.NewGuid().ToString("N") + "_" + quarantineName);
             File.Move(localJar, quarantinePath);
+            try
+            {
+                await using var quarantined = File.OpenRead(quarantinePath);
+                var hash = Convert.ToHexString(await SHA256.HashDataAsync(quarantined, cancellationToken)).ToLowerInvariant();
+                await apiClient.ReportSecurityEventAsync(accessToken, "unapproved_mod_quarantined",
+                    new { fileName = quarantineName, sha256 = hash }, cancellationToken);
+            }
+            catch (HttpRequestException) { }
         }
 
         var statePath = Path.Combine(gameRoot, ".acivllas", "managed-mods.json");
