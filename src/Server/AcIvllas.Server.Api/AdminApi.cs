@@ -229,6 +229,33 @@ public static class AdminApi
 
     public static void MapClientApi(this WebApplication app)
     {
+        app.MapPost("/v1/security/events", async (SecurityEventRequest body, HttpRequest request, Database db, CancellationToken ct) =>
+        {
+            var account = await AuthenticatePlayerAsync(request, db, ct);
+            if (account is null) return Results.Unauthorized();
+            if (string.IsNullOrWhiteSpace(body.EventType) || body.EventType.Length > 80 ||
+                !System.Text.RegularExpressions.Regex.IsMatch(body.EventType, "^[a-z0-9_]+$"))
+                return Results.BadRequest(new { error = "Invalid event type." });
+            var details = body.Details.ValueKind == JsonValueKind.Undefined ? "{}" : body.Details.GetRawText();
+            if (details.Length > 8192) return Results.BadRequest(new { error = "Event details are too large." });
+            var severity = body.EventType switch
+            {
+                "java_agent_argument" => "high",
+                "module_loaded_from_user_writable_location" => "warning",
+                "module_inventory_unavailable" => "info",
+                _ => "warning"
+            };
+            await using var c = await db.OpenConnectionAsync(ct);
+            await using var cmd = new NpgsqlCommand("INSERT INTO security_events(id,account_id,event_type,severity,details) VALUES(@id,@account,@type,@severity,@details::jsonb)", c);
+            cmd.Parameters.AddWithValue("id", Guid.NewGuid());
+            cmd.Parameters.AddWithValue("account", account.Value);
+            cmd.Parameters.AddWithValue("type", body.EventType);
+            cmd.Parameters.AddWithValue("severity", severity);
+            cmd.Parameters.AddWithValue("details", details);
+            await cmd.ExecuteNonQueryAsync(ct);
+            return Results.Accepted();
+        });
+
         app.MapGet("/v1/client/content", async (HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
         {
             var account = await AuthenticatePlayerAsync(request, db, ct);
