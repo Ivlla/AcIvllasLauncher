@@ -3,7 +3,6 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text;
 
 namespace AcIvllas.Bootstrapper;
 
@@ -238,7 +237,9 @@ public sealed class ForgeProfileLauncher
             if (!IsAllowed(library)) continue;
             JsonElement artifact = default;
             var hasArtifact = library.TryGetProperty("downloads", out var downloads) &&
-                              downloads.TryGetProperty("artifact", out artifact);
+                              downloads.ValueKind == JsonValueKind.Object &&
+                              downloads.TryGetProperty("artifact", out artifact) &&
+                              artifact.ValueKind == JsonValueKind.Object;
             var relative = hasArtifact ? GetString(artifact, "path") : null;
             relative ??= MavenCoordinateToPath(GetString(library, "name"));
             if (string.IsNullOrWhiteSpace(relative))
