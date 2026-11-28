@@ -419,6 +419,8 @@ public static class AdminApi
             WHERE s.token_hash=@hash AND s.expires_at>now() AND s.revoked_at IS NULL AND NOT a.is_banned
             AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.account_id=a.id AND b.revoked_at IS NULL
               AND (b.expires_at IS NULL OR b.expires_at>now()))
+            AND (s.device_fingerprint_hash IS NULL OR NOT EXISTS(
+              SELECT 1 FROM device_bans db WHERE db.fingerprint_hash=s.device_fingerprint_hash AND db.revoked_at IS NULL))
             """,c);
         cmd.Parameters.AddWithValue("hash",hash);
         var result=await cmd.ExecuteScalarAsync(ct);
