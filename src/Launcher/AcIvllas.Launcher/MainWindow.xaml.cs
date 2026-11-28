@@ -229,8 +229,11 @@ public partial class MainWindow : Window
         SetBusy(true);
         try
         {
-            SetStatus("Открой установщик Forge и выбери Install client. В качестве папки игры укажи: " + gameDirectory, false);
-            using var process = _forgeInstaller.StartOfficialInstaller(java, dialog.FileName);
+            SetStatus("Проверка Java и запуск установщика Forge...", false);
+            // Java check and process start are blocking calls: keep them off the UI thread, otherwise the window freezes.
+            var installerFile = dialog.FileName;
+            using var process = await Task.Run(() => _forgeInstaller.StartOfficialInstaller(java, installerFile));
+            SetStatus("Окно установщика Forge открыто (смотри панель задач, оно может быть за лаунчером). Выбери Install client и папку игры: " + gameDirectory, false);
             await process.WaitForExitAsync();
             if (process.ExitCode != 0)
                 throw new InvalidOperationException($"Установщик Forge завершился с кодом {process.ExitCode}.");
@@ -271,9 +274,11 @@ public partial class MainWindow : Window
         try
         {
             SaveOptionalModSelection();
+            SetStatus("Синхронизация сборки и модов...", false);
             await _modsSynchronizer.SyncAsync(_accessToken ?? throw new InvalidOperationException("Session expired."),
                 gameDirectory, _optionalMods.Where(mod => mod.IsSelected).Select(mod => mod.Id));
-            var process = _gameLauncher.Start(java, gameDirectory, playerName);
+            SetStatus("Проверка Java и запуск игры...", false);
+            var process = await Task.Run(() => _gameLauncher.Start(java, gameDirectory, playerName));
             _monitorCancellation?.Cancel();
             _monitorCancellation = new CancellationTokenSource();
             _ = MonitorGameProcessAsync(process, gameDirectory, _monitorCancellation.Token);
