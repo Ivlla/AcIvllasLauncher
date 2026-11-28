@@ -58,7 +58,7 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Для защиты от обхода аппаратных банов необходимо подтвердить сбор хэша идентификаторов устройства.");
             var login = await _apiClient.LoginAsync(apiAddress, username, password);
             var fingerprint = DeviceFingerprintProvider.Create();
-            await _apiClient.RegisterDeviceAsync(login.AccessToken, fingerprint.Hash, fingerprint.SignalCount);
+            await _apiClient.RegisterDeviceAsync(login.AccessToken, fingerprint.Hash, fingerprint.MachineGuidHash, fingerprint.VolumeSerialHash, fingerprint.SmbiosUuidHash, fingerprint.SignalCount);
             var contentManifest = await _apiClient.GetContentManifestAsync(login.AccessToken);
             LoadOptionalMods(contentManifest.Mods);
             _accessToken = login.AccessToken;
