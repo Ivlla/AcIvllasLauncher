@@ -463,7 +463,7 @@ public static class AdminApi
         foreach(var entry in archive.Entries)
         {
             var normalized=entry.FullName.Replace('\\','/');
-            if(normalized.StartsWith('/') || normalized.Split('/').Any(part=>part=="..") || normalized.Contains(':'))
+            if(normalized.StartsWith('/') || normalized.Split('/').Any(part=>part==".." || part==".") || normalized.Contains(':'))
                 throw new InvalidDataException("Build archive contains an unsafe path.");
             if (((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000)
                 throw new InvalidDataException("Build archive contains a symbolic link.");
