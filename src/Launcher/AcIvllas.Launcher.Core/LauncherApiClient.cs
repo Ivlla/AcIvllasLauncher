@@ -80,10 +80,11 @@ public sealed class LauncherApiClient(HttpClient httpClient)
         }
     }
 
-    public async Task<DeviceRegistrationResponse> RegisterDeviceAsync(string accessToken, string fingerprintHash, int signalCount, CancellationToken ct = default)
+    public async Task<DeviceRegistrationResponse> RegisterDeviceAsync(string accessToken, string fingerprintHash,
+        string machineGuidHash, string volumeSerialHash, string? smbiosUuidHash, int signalCount, CancellationToken ct = default)
     {
         using var message = CreateAuthorizedRequest(HttpMethod.Post, "v1/security/device", accessToken);
-        message.Content = JsonContent.Create(new { fingerprintHash, signalCount });
+        message.Content = JsonContent.Create(new { fingerprintHash, machineGuidHash, volumeSerialHash, smbiosUuidHash, signalCount });
         using var response = await httpClient.SendAsync(message, ct);
         await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<DeviceRegistrationResponse>(cancellationToken: ct)
