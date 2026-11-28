@@ -1,4 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><EnableWindowsTargeting>true</EnableWindowsTargeting><AssemblyName>AcIvllas.Launcher</AssemblyName><RootNamespace>AcIvllas.Launcher</RootNamespace></PropertyGroup>
-  <ItemGroup><ProjectReference Include="../AcIvllas.Launcher.Core/AcIvllas.Launcher.Core.csproj" /><ProjectReference Include="../../Security/AcIvllas.Security.Integrity/AcIvllas.Security.Integrity.csproj" /><ProjectReference Include="../../Security/AcIvllas.Security.Processes/AcIvllas.Security.Processes.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AcIvllas.Launcher.Core/AcIvllas.Launcher.Core.csproj" />
+    <ProjectReference Include="../AcIvllas.Bootstrapper/AcIvllas.Bootstrapper.csproj" />
+    <ProjectReference Include="../../Security/AcIvllas.Security.Integrity/AcIvllas.Security.Integrity.csproj" />
+    <ProjectReference Include="../../Security/AcIvllas.Security.Processes/AcIvllas.Security.Processes.csproj" />
+  </ItemGroup>
 </Project>
