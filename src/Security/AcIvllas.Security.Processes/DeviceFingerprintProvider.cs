@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 
 namespace AcIvllas.Security.Processes;
 
-public sealed record DeviceFingerprint(string Hash, int SignalCount);
+public sealed record DeviceFingerprint(string Hash, string MachineGuidHash, string VolumeSerialHash, string? SmbiosUuidHash, int SignalCount);
 
 public static partial class DeviceFingerprintProvider
 {
@@ -34,10 +34,19 @@ public static partial class DeviceFingerprintProvider
             throw new InvalidOperationException("System volume identifier is unavailable.");
 
         var firmwareUuid = TryReadSmbiosSystemUuid();
-        // Raw identifiers never leave the device; only this one-way digest is sent to the server.
-        var material = $"acivllas:device:v1|{machineGuid.Trim().ToLowerInvariant()}|{volumeSerial:X8}|{firmwareUuid ?? "unavailable"}";
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(material))).ToLowerInvariant();
-        return new DeviceFingerprint(hash, firmwareUuid is null ? 2 : 3);
+        // Each signal is hashed locally; raw identifiers never leave the device.
+        var machineHash = HashSignal("machine-guid", machineGuid.Trim().ToLowerInvariant());
+        var volumeHash = HashSignal("system-volume", volumeSerial.ToString("X8"));
+        var firmwareHash = firmwareUuid is null ? null : HashSignal("smbios-system-uuid", firmwareUuid);
+        var material = $"acivllas:device:v2|{machineHash}|{volumeHash}|{firmwareHash ?? "unavailable"}";
+        var fingerprintHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(material))).ToLowerInvariant();
+        return new DeviceFingerprint(fingerprintHash, machineHash, volumeHash, firmwareHash, firmwareHash is null ? 2 : 3);
+    }
+
+    private static string HashSignal(string label, string value)
+    {
+        var material = $"acivllas:device-signal:v1|{label}|{value}";
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(material))).ToLowerInvariant();
     }
 
     private static string? TryReadSmbiosSystemUuid()
