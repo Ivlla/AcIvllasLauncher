@@ -4,7 +4,6 @@ using System.Net.Http;
 using System.Windows;
 using AcIvllas.Bootstrapper;
 using AcIvllas.Launcher.Core;
-using Microsoft.Win32;
 
 namespace AcIvllas.Launcher;
 
@@ -16,7 +15,6 @@ public partial class MainWindow : Window
     private readonly ForgeInstaller _forgeInstaller;
     private readonly ForgeProfileLauncher _gameLauncher = new();
     private string? _accessToken;
-    private OptionalModsManager? _modsManager;
 
     public MainWindow()
     {
@@ -112,8 +110,8 @@ public partial class MainWindow : Window
         SetBusy(true);
         try
         {
-            _modsManager = new OptionalModsManager(gameDirectory);
-            _modsManager.Apply(_optionalMods);
+            var modsManager = new OptionalModsManager(gameDirectory);
+            modsManager.Apply(_optionalMods);
             var process = _gameLauncher.Start(java, gameDirectory, playerName);
             process.EnableRaisingEvents = true;
             process.Exited += (_, _) => Dispatcher.Invoke(() =>
@@ -131,13 +129,14 @@ public partial class MainWindow : Window
         }
     }
 
+    private void RefreshModsButton_Click(object sender, RoutedEventArgs e) => LoadOptionalMods();
+
     private void OpenModsFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!TryGetGameSettings(out _, out var gameDirectory)) return;
+        if (!TryGetGameDirectory(out var gameDirectory)) return;
         try
         {
-            var manager = new OptionalModsManager(gameDirectory);
-            var folder = manager.GetSourceDirectory();
+            var folder = new OptionalModsManager(gameDirectory).GetSourceDirectory();
             Process.Start(new ProcessStartInfo { FileName = "explorer.exe", ArgumentList = { folder }, UseShellExecute = true });
             LoadOptionalMods();
         }
@@ -149,38 +148,54 @@ public partial class MainWindow : Window
 
     private void LoadOptionalMods()
     {
-        if (!TryGetGameSettings(out _, out var gameDirectory, showError: false)) return;
-        _modsManager = new OptionalModsManager(gameDirectory);
-        _optionalMods.Clear();
-        foreach (var mod in _modsManager.Load()) _optionalMods.Add(mod);
+        if (!TryGetGameDirectory(out var gameDirectory, showError: false)) return;
+        try
+        {
+            var manager = new OptionalModsManager(gameDirectory);
+            _optionalMods.Clear();
+            foreach (var mod in manager.Load()) _optionalMods.Add(mod);
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Не удалось прочитать список модов: " + ex.Message, true);
+        }
     }
 
-    private bool TryGetGameSettings(out string java, out string gameDirectory, bool showError = true)
+    private bool TryGetGameSettings(out string java, out string gameDirectory)
     {
         java = JavaPathTextBox.Text.Trim();
-        gameDirectory = GameDirectoryTextBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(java) || !File.Exists(java))
         {
-            if (showError) SetStatus("Укажи существующий путь к java.exe.", true);
+            gameDirectory = string.Empty;
+            SetStatus("Укажи существующий путь к java.exe.", true);
             return false;
         }
         if (!string.Equals(Path.GetFileName(java), "java.exe", StringComparison.OrdinalIgnoreCase))
         {
-            if (showError) SetStatus("Нужен путь именно к java.exe, не javaw.exe.", true);
+            gameDirectory = string.Empty;
+            SetStatus("Нужен путь именно к java.exe, не javaw.exe.", true);
             return false;
         }
-        if (string.IsNullOrWhiteSpace(gameDirectory))
+        return TryGetGameDirectory(out gameDirectory);
+    }
+
+    private bool TryGetGameDirectory(out string gameDirectory, bool showError = true)
+    {
+        var input = GameDirectoryTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(input))
         {
+            gameDirectory = string.Empty;
             if (showError) SetStatus("Укажи папку Minecraft.", true);
             return false;
         }
         try
         {
-            gameDirectory = Path.GetFullPath(gameDirectory);
+            gameDirectory = Path.GetFullPath(input);
             return true;
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
+            gameDirectory = string.Empty;
             if (showError) SetStatus("Некорректная папка Minecraft: " + ex.Message, true);
             return false;
         }
@@ -198,6 +213,7 @@ public partial class MainWindow : Window
         InstallForgeButton.IsEnabled = !busy;
         LaunchButton.IsEnabled = !busy;
         OpenModsFolderButton.IsEnabled = !busy;
+        RefreshModsButton.IsEnabled = !busy;
         LoginButton.IsEnabled = !busy;
     }
 
