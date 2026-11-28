@@ -453,4 +453,5 @@ public static class AdminApi
 
     public sealed record BanRequest(string? Reason,DateTimeOffset? ExpiresAt);
     public sealed record ModStateRequest(bool Enabled);\n    public sealed record DeviceBanRequest(string FingerprintHash, string? Reason);\n    public sealed record DeviceRegistrationRequest(string FingerprintHash, int SignalCount);
+    public sealed record SecurityEventRequest(string EventType, JsonElement Details);
 }
