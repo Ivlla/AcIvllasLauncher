@@ -300,14 +300,33 @@ public static class AdminApi
             if (account is null) return Results.Unauthorized();
             if (string.IsNullOrWhiteSpace(body.FingerprintHash) ||
                 !System.Text.RegularExpressions.Regex.IsMatch(body.FingerprintHash, "^[a-fA-F0-9]{64}$") ||
-                body.SignalCount is < 2 or > 5)
-                return Results.BadRequest(new { error = "Invalid device fingerprint." });
+                string.IsNullOrWhiteSpace(body.MachineGuidHash) ||
+                !System.Text.RegularExpressions.Regex.IsMatch(body.MachineGuidHash, "^[a-fA-F0-9]{64}$") ||
+                string.IsNullOrWhiteSpace(body.VolumeSerialHash) ||
+                !System.Text.RegularExpressions.Regex.IsMatch(body.VolumeSerialHash, "^[a-fA-F0-9]{64}$") ||
+                (body.SmbiosUuidHash is not null && !System.Text.RegularExpressions.Regex.IsMatch(body.SmbiosUuidHash, "^[a-fA-F0-9]{64}$")) ||
+                body.SignalCount != (body.SmbiosUuidHash is null ? 2 : 3))
+                return Results.BadRequest(new { error = "Invalid device fingerprint signals." });
             var fingerprint = body.FingerprintHash.ToLowerInvariant();
+            var machineHash = body.MachineGuidHash.ToLowerInvariant();
+            var volumeHash = body.VolumeSerialHash.ToLowerInvariant();
+            var smbiosHash = body.SmbiosUuidHash?.ToLowerInvariant() ?? string.Empty;
             var token = request.Headers.Authorization.ToString()[7..].Trim();
             var tokenHash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token));
             await using var c = await db.OpenConnectionAsync(ct);
-            await using var check = new NpgsqlCommand("SELECT reason FROM device_bans WHERE fingerprint_hash=@hash AND revoked_at IS NULL", c);
+            await using var check = new NpgsqlCommand("""
+                SELECT reason FROM device_bans
+                WHERE revoked_at IS NULL AND (
+                    fingerprint_hash=@hash OR
+                    (CASE WHEN machine_guid_hash=@machine THEN 1 ELSE 0 END
+                     + CASE WHEN volume_serial_hash=@volume THEN 1 ELSE 0 END
+                     + CASE WHEN @smbios<>'' AND smbios_uuid_hash=@smbios THEN 1 ELSE 0 END) >= 2)
+                LIMIT 1
+                """, c);
             check.Parameters.AddWithValue("hash", fingerprint);
+            check.Parameters.AddWithValue("machine", machineHash);
+            check.Parameters.AddWithValue("volume", volumeHash);
+            check.Parameters.AddWithValue("smbios", smbiosHash);
             var banReason = await check.ExecuteScalarAsync(ct) as string;
             if (banReason is not null)
             {
@@ -317,12 +336,17 @@ public static class AdminApi
                 return Results.Json(new { code = "device_banned", message = "This device is blocked from the server." }, statusCode: 403);
             }
             await using var upsert = new NpgsqlCommand("""
-                INSERT INTO device_fingerprints(id,account_id,fingerprint_hash,signal_count)
-                VALUES(@id,@account,@hash,@signals)
-                ON CONFLICT(account_id,fingerprint_hash) DO UPDATE SET last_seen_at=now(), signal_count=GREATEST(device_fingerprints.signal_count,EXCLUDED.signal_count)
+                INSERT INTO device_fingerprints(id,account_id,fingerprint_hash,signal_count,machine_guid_hash,volume_serial_hash,smbios_uuid_hash)
+                VALUES(@id,@account,@hash,@signals,@machine,@volume,NULLIF(@smbios,''))
+                ON CONFLICT(account_id,fingerprint_hash) DO UPDATE SET
+                    last_seen_at=now(), signal_count=GREATEST(device_fingerprints.signal_count,EXCLUDED.signal_count),
+                    machine_guid_hash=EXCLUDED.machine_guid_hash, volume_serial_hash=EXCLUDED.volume_serial_hash,
+                    smbios_uuid_hash=EXCLUDED.smbios_uuid_hash
                 """, c);
             upsert.Parameters.AddWithValue("id", Guid.NewGuid()); upsert.Parameters.AddWithValue("account", account.Value);
             upsert.Parameters.AddWithValue("hash", fingerprint); upsert.Parameters.AddWithValue("signals", (short)body.SignalCount);
+            upsert.Parameters.AddWithValue("machine", machineHash); upsert.Parameters.AddWithValue("volume", volumeHash);
+            upsert.Parameters.AddWithValue("smbios", smbiosHash);
             await upsert.ExecuteNonQueryAsync(ct);
             await using var bind = new NpgsqlCommand("UPDATE sessions SET device_fingerprint_hash=@hash WHERE token_hash=@token AND revoked_at IS NULL", c);
             bind.Parameters.AddWithValue("hash", fingerprint); bind.Parameters.AddWithValue("token", tokenHash);
@@ -475,6 +499,6 @@ public static class AdminApi
     public sealed record BanRequest(string? Reason,DateTimeOffset? ExpiresAt);
     public sealed record ModStateRequest(bool Enabled);
     public sealed record DeviceBanRequest(string FingerprintHash, string? Reason);
-    public sealed record DeviceRegistrationRequest(string FingerprintHash, int SignalCount);
+    public sealed record DeviceRegistrationRequest(string FingerprintHash, string MachineGuidHash, string VolumeSerialHash, string? SmbiosUuidHash, int SignalCount);
     public sealed record SecurityEventRequest(string EventType, JsonElement Details);
 }
