@@ -467,7 +467,6 @@ public sealed class ForgeProfileLauncher
         var candidates = libraries.Where(IsForgePatchedClientJar).ToList();
         var libraryRoot = Path.Combine(game, "libraries");
         var forgeRoot = Path.Combine(libraryRoot, "net", "minecraftforge", "forge");
-        var minecraftClientRoot = Path.Combine(libraryRoot, "net", "minecraft", "client");
 
         if (Directory.Exists(forgeRoot))
             candidates.AddRange(Directory.EnumerateFiles(forgeRoot, "forge-*-client.jar", SearchOption.AllDirectories));
