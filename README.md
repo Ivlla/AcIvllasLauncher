@@ -57,8 +57,8 @@ Content files are stored outside the database in `ACIVLLAS_CONTENT_ROOT` (defaul
 For a fresh Docker database, `docker compose` mounts both schema scripts and PostgreSQL applies them on first initialization. For an existing database, apply the migrations manually in order:
 
 ```powershell
-psql "$env:ACIVLLAS_DB" -f deployment/database/002_admin_and_content.sql
-psql "$env:ACIVLLAS_DB" -f deployment/database/003_device_bans.sql
+docker compose -f deployment/docker/docker-compose.yml exec -T postgres psql -U acivllas -d acivllas -f /docker-entrypoint-initdb.d/002_admin_and_content.sql
+docker compose -f deployment/docker/docker-compose.yml exec -T postgres psql -U acivllas -d acivllas -f /docker-entrypoint-initdb.d/003_device_bans.sql
 ```
 
 The Docker entrypoint initialization scripts do not rerun on an already initialized persistent volume.
