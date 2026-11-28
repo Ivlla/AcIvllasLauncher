@@ -7,3 +7,5 @@ public sealed record ChallengeResponse(Guid ChallengeId, string Nonce, DateTimeO
 public sealed record ProofRequest(Guid ChallengeId, string Nonce, string ClientVersion, string GameVersion, string ModVersion);
 public sealed record ProofResponse(bool Accepted, string Status, DateTimeOffset ServerTime);
 public sealed record ApiError(string Code, string Message);
+
+public sealed record DeviceRegistrationResponse(bool Allowed, int LinkedAccounts, bool SharedDevice);
