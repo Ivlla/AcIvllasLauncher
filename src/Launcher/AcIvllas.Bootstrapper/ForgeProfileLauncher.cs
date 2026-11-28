@@ -117,7 +117,7 @@ public sealed class ForgeProfileLauncher
         // Forge's module path must not contain the vanilla version JAR. If it does,
         // Java derives an automatic module name such as "_1._20._1", which collides
         // with Forge's transformed "minecraft" module because both export net.minecraft.*.
-        // Keep the vanilla JAR on the regular -cp below, but remove it from -p/--module-path.
+        // Keep the patched Forge client JAR on the regular -cp below, but remove the vanilla JAR from -p/--module-path.
         RemoveClientJarFromModulePath(startInfo.ArgumentList, clientJar);
 
         AddLoggingArgument(forge, baseProfile, game, substitutions, startInfo.ArgumentList);
