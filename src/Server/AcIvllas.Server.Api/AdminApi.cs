@@ -365,7 +365,7 @@ public static class AdminApi
             cmd.Parameters.AddWithValue("details", details);
             await cmd.ExecuteNonQueryAsync(ct);
             return Results.Accepted();
-        });
+        }).RequireRateLimiting("telemetry");
 
         app.MapGet("/v1/client/content", async Task<IResult> (HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
         {
