@@ -48,7 +48,11 @@ public partial class MainWindow : Window
         SetStatus("Выполняется вход...", false);
         try
         {
+            if (DeviceFingerprintConsentCheckBox.IsChecked != true)
+                throw new InvalidOperationException("Для защиты от обхода аппаратных банов необходимо подтвердить сбор хэша идентификаторов устройства.");
             var login = await _apiClient.LoginAsync(apiAddress, username, password);
+            var fingerprint = DeviceFingerprintProvider.Create();
+            await _apiClient.RegisterDeviceAsync(login.AccessToken, fingerprint.Hash, fingerprint.SignalCount);
             _accessToken = login.AccessToken;
             PasswordInput.Clear();
             GamePanel.Visibility = Visibility.Visible;
