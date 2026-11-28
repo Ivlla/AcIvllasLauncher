@@ -80,7 +80,8 @@ The password is entered without echo and must be at least 12 characters. Do not 
 ## Security and current limitations
 
 - API login is separate from Minecraft/Microsoft account authentication.
-- Launcher-side integrity and process checks are best-effort telemetry, not proof that a hostile client is clean.
+- Launcher-side injection telemetry inspects Java agent arguments, loaded native modules from user-writable download/desktop locations, and JAR manifests/classes associated with Java instrumentation (including the previously analyzed `net/java/n.class`, `net/java/f.class`, and `net/java/l.class` indicators). Findings are sent to the admin panel; they are not an automatic ban verdict.
+- Module enumeration cannot detect every manual-map or memory-only injection technique. Unknown modules, overlays, GPU drivers, and security tools can cause false positives. Use multiple signals and human review; do not permanently ban solely on one event.
 - The current launcher uses offline Minecraft identity; do not use it as an online-mode authentication solution.
 - Optional mod JARs can execute arbitrary code. The launcher does not certify third-party mods.
 - The launcher is a development build. Test Forge installation, mod compatibility, and server connectivity before distributing it.
