@@ -19,7 +19,7 @@
                         <TextBlock Text="Пароль" Margin="0,0,0,5"/>
                         <PasswordBox x:Name="PasswordInput" Padding="9" Margin="0,0,0,12"/>
                         <CheckBox x:Name="DeviceFingerprintConsentCheckBox" Margin="0,0,0,12" Foreground="#D1D5DB">
-                            <TextBlock Text="Согласен на создание аппаратного отпечатка из MachineGuid, серийного номера системного тома и, если доступен, UUID SMBIOS. На сервер отправляется только SHA-256 хэш, исходные значения не отправляются."
+                            <TextBlock Text="Согласен на создание аппаратного отпечатка из MachineGuid, серийного номера системного тома и, если доступен, UUID SMBIOS. На сервер отправляются только SHA-256 хэши отдельных сигналов и их комбинации; исходные значения не отправляются."
                                        TextWrapping="Wrap"/>
                         </CheckBox>
                         <Button x:Name="LoginButton" Content="Войти" Height="38" Background="#2563EB"
