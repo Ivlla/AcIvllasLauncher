@@ -122,7 +122,10 @@ static async Task<Guid?> AuthenticateAsync(HttpRequest request, Database db, Can
     if (token.Length is < 32 or > 128) return null;
     var hash = SHA256.HashData(Encoding.UTF8.GetBytes(token));
     await using var connection = await db.OpenConnectionAsync(ct);
-    await using var command = new NpgsqlCommand("SELECT account_id FROM sessions WHERE token_hash = @hash AND expires_at > now() AND revoked_at IS NULL", connection);
+    await using var command = new NpgsqlCommand("SELECT s.account_id FROM sessions s JOIN accounts a ON a.id=s.account_id
+        WHERE s.token_hash = @hash AND s.expires_at > now() AND s.revoked_at IS NULL AND NOT a.is_banned
+        AND NOT EXISTS (SELECT 1 FROM player_bans b WHERE b.account_id=a.id AND b.revoked_at IS NULL AND (b.expires_at IS NULL OR b.expires_at>now()))
+        AND (s.device_fingerprint_hash IS NULL OR NOT EXISTS (SELECT 1 FROM device_bans d WHERE d.fingerprint_hash=s.device_fingerprint_hash AND d.revoked_at IS NULL))", connection);
     command.Parameters.AddWithValue("hash", hash);
     var result = await command.ExecuteScalarAsync(ct);
     return result is Guid id ? id : null;
