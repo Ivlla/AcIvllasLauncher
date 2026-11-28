@@ -69,7 +69,14 @@ public sealed class ForgeProfileLauncher
             ["${launcher_version}"] = "1.0",
             ["${library_directory}"] = Path.Combine(game, "libraries"),
             ["${classpath_separator}"] = Path.PathSeparator.ToString(),
-            ["${classpath}"] = string.Join(Path.PathSeparator, libraries.Append(clientJar))
+            ["${classpath}"] = string.Join(Path.PathSeparator, libraries.Append(clientJar)),
+            // Minecraft 1.20+ adds these launcher substitutions to its game arguments.
+            ["${resolution_width}"] = "854",
+            ["${resolution_height}"] = "480",
+            ["${quickPlayPath}"] = Path.Combine("quickPlay", "log.json"),
+            ["${quickPlaySingleplayer}"] = "",
+            ["${quickPlayMultiplayer}"] = "",
+            ["${quickPlayRealms}"] = ""
         };
 
         var startInfo = new ProcessStartInfo
@@ -93,6 +100,14 @@ public sealed class ForgeProfileLauncher
         startInfo.ArgumentList.Add(mainClass);
         AddArguments(baseProfile, "game", substitutions, startInfo.ArgumentList);
         AddArguments(forge, "game", substitutions, startInfo.ArgumentList);
+
+        // These arguments are only useful when the launcher explicitly requests a world/server
+        // to open. AcIvllasLauncher currently launches to the main menu, so omit them entirely.
+        RemoveOptionAndValue(startInfo.ArgumentList, "--quickPlaySingleplayer");
+        RemoveOptionAndValue(startInfo.ArgumentList, "--quickPlayMultiplayer");
+        RemoveOptionAndValue(startInfo.ArgumentList, "--quickPlayRealms");
+
+        Directory.CreateDirectory(Path.Combine(game, "quickPlay"));
 
         if (!startInfo.ArgumentList.Contains("--username"))
         {
@@ -229,6 +244,19 @@ public sealed class ForgeProfileLauncher
                     foreach (var entry in value.EnumerateArray())
                         if (entry.ValueKind == JsonValueKind.String) AddValue(entry.GetString()!, substitutions, output);
             }
+        }
+    }
+
+    private static void RemoveOptionAndValue(System.Collections.Generic.IList<string> arguments, string option)
+    {
+        for (var i = arguments.Count - 1; i >= 0; i--)
+        {
+            if (!string.Equals(arguments[i], option, StringComparison.Ordinal))
+                continue;
+
+            arguments.RemoveAt(i);
+            if (i < arguments.Count && !arguments[i].StartsWith("--", StringComparison.Ordinal))
+                arguments.RemoveAt(i);
         }
     }
 
