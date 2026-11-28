@@ -231,12 +231,12 @@ public static class AdminApi
             if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
             await using var cmd = new NpgsqlCommand("""
-                SELECT d.fingerprint_hash, d.signal_count, d.first_seen_at, d.last_seen_at,
+                SELECT d.fingerprint_hash, MAX(d.signal_count), MIN(d.first_seen_at), MAX(d.last_seen_at),
                        string_agg(DISTINCT a.username, ', ' ORDER BY a.username),
                        EXISTS(SELECT 1 FROM device_bans b WHERE b.fingerprint_hash=d.fingerprint_hash AND b.revoked_at IS NULL)
                 FROM device_fingerprints d JOIN accounts a ON a.id=d.account_id
-                GROUP BY d.fingerprint_hash,d.signal_count,d.first_seen_at,d.last_seen_at
-                ORDER BY d.last_seen_at DESC LIMIT 1000
+                GROUP BY d.fingerprint_hash
+                ORDER BY MAX(d.last_seen_at) DESC LIMIT 1000
                 """, c);
             await using var rd = await cmd.ExecuteReaderAsync(ct);
             var rows = new List<object>();
