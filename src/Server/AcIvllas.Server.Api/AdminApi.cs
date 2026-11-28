@@ -335,9 +335,10 @@ public static class AdminApi
             if (details.Length > 8192) return Results.BadRequest(new { error = "Event details are too large." });
             var severity = body.EventType switch
             {
+                "injector_jar_indicator" => "critical",
                 "java_agent_argument" => "high",
                 "module_loaded_from_user_writable_location" => "warning",
-                "module_inventory_unavailable" => "info",
+                "module_inventory_unavailable" or "jar_inspection_failed" => "info",
                 _ => "warning"
             };
             await using var c = await db.OpenConnectionAsync(ct);
