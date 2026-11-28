@@ -29,7 +29,7 @@ The WPF launcher project is `src/Launcher/AcIvllas.Launcher`. Forge installation
 5. Click **Open official Forge site**, download the Forge 1.20.1 installer, then click **Install Forge 1.20.1** and select the downloaded JAR. In the Forge installer choose **Install client** and select the same game directory configured in AcIvllas Launcher. The installer is run interactively rather than silently automated.
 6. Click **Launch Minecraft**.
 
-The launcher currently creates an offline Minecraft identity using the nickname entered in the launcher. This works only with servers configured for offline-mode or a compatible custom authentication layer. It does **not** authenticate a Microsoft/Mojang account and cannot join a normal online-mode server. Microsoft account authentication must be implemented before using this launcher with online-mode servers.
+The launcher currently creates an offline Minecraft identity using the nickname entered in the launcher. This works only with servers configured for offline-mode or a compatible custom authentication layer. It does **not** authenticate a Microsoft/Mojang account and cannot join a normal online-mode server. The API access token is currently used only to unlock the launcher UI; it is not sent to or validated by the Minecraft server. Therefore API login alone does not secure entry to an offline-mode Minecraft server. Microsoft account authentication or a separately designed server-side authentication handshake is required before this can be used as a secure production launcher.
 
 ## Optional mods
 
