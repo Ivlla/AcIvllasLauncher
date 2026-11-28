@@ -5,10 +5,18 @@ using AcIvllas.Server.Core;
 using AcIvllas.Server.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Hosting;
 using Npgsql;
 using AcIvllas.Server.Api;
 
 var builder = WebApplication.CreateBuilder(args);
+var sourceWebRoot = Path.Combine(builder.Environment.ContentRootPath, "src", "Server", "AcIvllas.Server.Api", "wwwroot");
+var publishedWebRoot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+var webRoot = Directory.Exists(sourceWebRoot) ? sourceWebRoot
+    : Directory.Exists(publishedWebRoot) ? publishedWebRoot
+    : Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
+builder.WebHost.UseWebRoot(webRoot);
+
 var connectionString = builder.Configuration.GetConnectionString("Postgres")
     ?? Environment.GetEnvironmentVariable("ACIVLLAS_DB")
     ?? throw new InvalidOperationException("Configure ConnectionStrings:Postgres or ACIVLLAS_DB.");
