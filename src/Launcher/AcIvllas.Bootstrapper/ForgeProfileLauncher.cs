@@ -457,32 +457,26 @@ public sealed class ForgeProfileLauncher
         string minecraftVersion,
         IReadOnlyCollection<string> libraries)
     {
-        static bool IsPatchedClientJar(string path)
+        static bool IsForgePatchedClientJar(string path)
         {
             var fileName = Path.GetFileName(path);
-            return (fileName.StartsWith("forge-", StringComparison.OrdinalIgnoreCase) &&
-                    fileName.EndsWith("-client.jar", StringComparison.OrdinalIgnoreCase)) ||
-                   (fileName.StartsWith("client-", StringComparison.OrdinalIgnoreCase) &&
-                    fileName.EndsWith("-srg.jar", StringComparison.OrdinalIgnoreCase));
+            return fileName.StartsWith("forge-", StringComparison.OrdinalIgnoreCase) &&
+                   fileName.EndsWith("-client.jar", StringComparison.OrdinalIgnoreCase);
         }
 
-        var candidates = libraries.Where(IsPatchedClientJar).ToList();
+        var candidates = libraries.Where(IsForgePatchedClientJar).ToList();
         var libraryRoot = Path.Combine(game, "libraries");
         var forgeRoot = Path.Combine(libraryRoot, "net", "minecraftforge", "forge");
         var minecraftClientRoot = Path.Combine(libraryRoot, "net", "minecraft", "client");
 
         if (Directory.Exists(forgeRoot))
             candidates.AddRange(Directory.EnumerateFiles(forgeRoot, "forge-*-client.jar", SearchOption.AllDirectories));
-        if (Directory.Exists(minecraftClientRoot))
-            candidates.AddRange(Directory.EnumerateFiles(minecraftClientRoot, "client-*-srg.jar", SearchOption.AllDirectories));
 
         var selected = candidates
             .Where(File.Exists)
             .Where(path => path.Contains(minecraftVersion, StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            // Prefer the SRG-mapped Minecraft client: Forge ignore lists may exclude forge- prefixed JARs.
-            .OrderByDescending(path => Path.GetFileName(path).StartsWith("client-", StringComparison.OrdinalIgnoreCase))
-            .ThenByDescending(File.GetLastWriteTimeUtc)
+            .OrderByDescending(File.GetLastWriteTimeUtc)
             .FirstOrDefault();
 
         return selected ?? throw new FileNotFoundException(
@@ -496,7 +490,18 @@ public sealed class ForgeProfileLauncher
         string vanillaClientJar)
     {
         var entries = libraries
+            // The client-*-srg.jar is discovered separately by Forge's MinecraftLocator.
+            // Putting it on the process classpath creates a second automatic module named
+            // "client", which split-packages with Forge's "minecraft" module.
             .Where(path => !PathsEqual(path, vanillaClientJar))
+            .Where(path =>
+            {
+                var fileName = Path.GetFileName(path);
+                return !(fileName.StartsWith("client-", StringComparison.OrdinalIgnoreCase) &&
+                         fileName.EndsWith("-srg.jar", StringComparison.OrdinalIgnoreCase));
+            })
+            // Use the Forge patched client JAR (Automatic-Module-Name: minecraft),
+            // not the separately discovered client-*-srg.jar.
             .Append(forgeClientJar)
             .Distinct(StringComparer.OrdinalIgnoreCase);
         return string.Join(Path.PathSeparator, entries);
