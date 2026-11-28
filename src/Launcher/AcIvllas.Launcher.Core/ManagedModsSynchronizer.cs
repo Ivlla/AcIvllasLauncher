@@ -18,6 +18,7 @@ public sealed class ManagedModsSynchronizer(LauncherApiClient apiClient)
         var stateDirectory = Path.Combine(gameRoot, ".acivllas");
         var markerPath = Path.Combine(stateDirectory, "build.json");
         var archivePath = Path.Combine(stateDirectory, "downloads", build.Id.ToString("N") + ".zip");
+        EnsureNoReparsePoints(gameRoot, archivePath);
         var cacheValid = false;
         if (File.Exists(archivePath) && new FileInfo(archivePath).Length == build.Size)
         {
@@ -65,7 +66,9 @@ public sealed class ManagedModsSynchronizer(LauncherApiClient apiClient)
                     continue;
                 }
 
+                EnsureNoReparsePoints(gameRoot, destination);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                EnsureNoReparsePoints(gameRoot, destination);
                 await using var input = entry.Open();
                 await using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
                 await input.CopyToAsync(output, cancellationToken);
@@ -91,6 +94,7 @@ public sealed class ManagedModsSynchronizer(LauncherApiClient apiClient)
 
         var gameRoot = Path.GetFullPath(gameDirectory);
         var modsDirectory = Path.Combine(gameRoot, "mods");
+        EnsureNoReparsePoints(gameRoot, modsDirectory);
         Directory.CreateDirectory(modsDirectory);
         var desiredFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -104,6 +108,7 @@ public sealed class ManagedModsSynchronizer(LauncherApiClient apiClient)
 
             var fileName = $"acivllas_{mod.Id:N}.jar";
             var destination = Path.Combine(modsDirectory, fileName);
+            EnsureNoReparsePoints(gameRoot, destination);
             desiredFiles.Add(fileName);
             var validExisting = false;
             if (File.Exists(destination))
@@ -127,12 +132,14 @@ public sealed class ManagedModsSynchronizer(LauncherApiClient apiClient)
         // Any JAR not present in the administrator's current allow-list is removed from the
         // active mods folder and quarantined outside it. Nothing is silently deleted.
         var quarantineDirectory = Path.Combine(gameRoot, ".acivllas", "quarantine", DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss"));
+        EnsureNoReparsePoints(gameRoot, quarantineDirectory);
         foreach (var localJar in Directory.EnumerateFiles(modsDirectory, "*.jar", SearchOption.TopDirectoryOnly))
         {
             if (desiredFiles.Contains(Path.GetFileName(localJar))) continue;
             Directory.CreateDirectory(quarantineDirectory);
             var quarantineName = Path.GetFileName(localJar);
             var quarantinePath = Path.Combine(quarantineDirectory, quarantineName);
+            EnsureNoReparsePoints(gameRoot, quarantinePath);
             if (File.Exists(quarantinePath))
                 quarantinePath = Path.Combine(quarantineDirectory, Guid.NewGuid().ToString("N") + "_" + quarantineName);
             File.Move(localJar, quarantinePath);
@@ -147,10 +154,27 @@ public sealed class ManagedModsSynchronizer(LauncherApiClient apiClient)
         }
 
         var statePath = Path.Combine(gameRoot, ".acivllas", "managed-mods.json");
+        EnsureNoReparsePoints(gameRoot, statePath);
         Directory.CreateDirectory(Path.GetDirectoryName(statePath)!);
         await File.WriteAllTextAsync(statePath, JsonSerializer.Serialize(approved.Select(mod => new
         {
             mod.Id, mod.Name, mod.Version, mod.Kind, mod.Sha256, FileName = $"acivllas_{mod.Id:N}.jar"
         }), new JsonSerializerOptions { WriteIndented = true }), cancellationToken);
+    }
+
+    private static void EnsureNoReparsePoints(string gameRoot, string path)
+    {
+        var root = Path.GetFullPath(gameRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var fullPath = Path.GetFullPath(path);
+        var current = fullPath;
+        while (current.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        {
+            if ((File.Exists(current) || Directory.Exists(current)) &&
+                (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("A symbolic link or reparse point was found in the managed game path.");
+            var parent = Path.GetDirectoryName(current);
+            if (parent is null || string.Equals(parent, gameRoot, StringComparison.OrdinalIgnoreCase)) break;
+            current = parent;
+        }
     }
 }
