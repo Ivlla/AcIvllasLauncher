@@ -42,7 +42,7 @@ public static class ProcessInjectionScanner
                     if (fullPath.StartsWith(normalized, StringComparison.OrdinalIgnoreCase))
                     {
                         findings.Add(new InjectionFinding("module_loaded_from_user_writable_location", "warning",
-                            "A native module was loaded from a user-writable temporary/download location. This can be legitimate; it is not proof of injection.", fullPath));
+                            "A native module was loaded from a user-writable temporary/download location. This can be legitimate; it is not proof of injection.", Path.GetFileName(fullPath)));
                         break;
                     }
                 }
