@@ -61,7 +61,7 @@ For a fresh Docker database, `docker compose` mounts all four schema scripts and
 ```powershell
 docker compose -f deployment/docker/docker-compose.yml exec -T postgres psql -U acivllas -d acivllas -f /docker-entrypoint-initdb.d/002_admin_and_content.sql
 docker compose -f deployment/docker/docker-compose.yml exec -T postgres psql -U acivllas -d acivllas -f /docker-entrypoint-initdb.d/003_device_bans.sql
-psql -U acivllas -d acivllas -f /docker-entrypoint-initdb.d/004_device_signal_hashes.sql
+docker compose -f deployment/docker/docker-compose.yml exec -T postgres psql -U acivllas -d acivllas -f /docker-entrypoint-initdb.d/004_device_signal_hashes.sql
 ```
 
 The Docker entrypoint initialization scripts do not rerun on an already initialized persistent volume.
