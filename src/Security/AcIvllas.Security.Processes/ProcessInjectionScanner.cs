@@ -13,7 +13,6 @@ public static class ProcessInjectionScanner
     private static readonly string[] AgentSwitches = ["-javaagent:", "-agentpath:", "-agentlib:", "-Xbootclasspath:"];
     private static readonly string[] RiskyDirectories =
     [
-        Path.GetTempPath(),
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } home ? Path.Combine(home, "Downloads") : string.Empty,
         Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
     ];
