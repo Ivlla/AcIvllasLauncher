@@ -143,7 +143,14 @@ static async Task<Guid?> AuthenticateAsync(HttpRequest request, Database db, Can
         SELECT s.account_id FROM sessions s JOIN accounts a ON a.id=s.account_id
         WHERE s.token_hash = @hash AND s.expires_at > now() AND s.revoked_at IS NULL AND NOT a.is_banned
         AND NOT EXISTS (SELECT 1 FROM player_bans b WHERE b.account_id=a.id AND b.revoked_at IS NULL AND (b.expires_at IS NULL OR b.expires_at>now()))
-        AND (s.device_fingerprint_hash IS NULL OR NOT EXISTS (SELECT 1 FROM device_bans d WHERE d.fingerprint_hash=s.device_fingerprint_hash AND d.revoked_at IS NULL))
+        AND (s.device_fingerprint_hash IS NULL OR NOT EXISTS (
+            SELECT 1 FROM device_bans d
+            LEFT JOIN device_fingerprints df ON df.fingerprint_hash=s.device_fingerprint_hash
+            WHERE d.revoked_at IS NULL AND (
+                d.fingerprint_hash=s.device_fingerprint_hash OR
+                (CASE WHEN d.machine_guid_hash IS NOT NULL AND d.machine_guid_hash=df.machine_guid_hash THEN 1 ELSE 0 END
+                 + CASE WHEN d.volume_serial_hash IS NOT NULL AND d.volume_serial_hash=df.volume_serial_hash THEN 1 ELSE 0 END
+                 + CASE WHEN d.smbios_uuid_hash IS NOT NULL AND d.smbios_uuid_hash=df.smbios_uuid_hash THEN 1 ELSE 0 END) >= 2)))
         """, connection);
     command.Parameters.AddWithValue("hash", hash);
     var result = await command.ExecuteScalarAsync(ct);
