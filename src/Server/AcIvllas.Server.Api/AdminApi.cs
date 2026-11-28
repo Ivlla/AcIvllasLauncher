@@ -150,7 +150,7 @@ public static class AdminApi
                     VALUES(@id,@version,@name,@storage,@hash,@size,@admin)
                     """, c);
                 cmd.Parameters.AddWithValue("id", Guid.NewGuid()); cmd.Parameters.AddWithValue("version", version);
-                cmd.Parameters.AddWithValue("name", Path.GetFileName(file.FileName.Replace('\\\\', '/'))); cmd.Parameters.AddWithValue("storage", storage);
+                cmd.Parameters.AddWithValue("name", Path.GetFileName(file.FileName.Replace('\\', '/'))); cmd.Parameters.AddWithValue("storage", storage);
                 cmd.Parameters.AddWithValue("hash", hash); cmd.Parameters.AddWithValue("size", new FileInfo(path).Length); cmd.Parameters.AddWithValue("admin", admin.Value);
                 await cmd.ExecuteNonQueryAsync(ct);
                 return Results.Ok(new { version, sha256 = hash, size = new FileInfo(path).Length, published = false });
@@ -199,7 +199,7 @@ public static class AdminApi
                 VALUES(@id,@name,@version,@filename,@storage,@hash,@size,@kind,@admin)
                 """, c);
             cmd.Parameters.AddWithValue("id", Guid.NewGuid()); cmd.Parameters.AddWithValue("name", name);
-            cmd.Parameters.AddWithValue("version", version); cmd.Parameters.AddWithValue("filename", Path.GetFileName(file.FileName));
+            cmd.Parameters.AddWithValue("version", version); cmd.Parameters.AddWithValue("filename", Path.GetFileName(file.FileName.Replace('\\', '/')));
             cmd.Parameters.AddWithValue("storage", storage); cmd.Parameters.AddWithValue("hash", hash);
             cmd.Parameters.AddWithValue("size", new FileInfo(path).Length); cmd.Parameters.AddWithValue("kind", kind);
             cmd.Parameters.AddWithValue("admin", admin.Value);
