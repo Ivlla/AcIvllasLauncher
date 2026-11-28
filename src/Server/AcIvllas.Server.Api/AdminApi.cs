@@ -480,7 +480,13 @@ public static class AdminApi
             AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.account_id=a.id AND b.revoked_at IS NULL
               AND (b.expires_at IS NULL OR b.expires_at>now()))
             AND (s.device_fingerprint_hash IS NULL OR NOT EXISTS(
-              SELECT 1 FROM device_bans db WHERE db.fingerprint_hash=s.device_fingerprint_hash AND db.revoked_at IS NULL))
+              SELECT 1 FROM device_bans db
+              LEFT JOIN device_fingerprints df ON df.fingerprint_hash=s.device_fingerprint_hash
+              WHERE db.revoked_at IS NULL AND (
+                db.fingerprint_hash=s.device_fingerprint_hash OR
+                (CASE WHEN db.machine_guid_hash IS NOT NULL AND db.machine_guid_hash=df.machine_guid_hash THEN 1 ELSE 0 END
+                 + CASE WHEN db.volume_serial_hash IS NOT NULL AND db.volume_serial_hash=df.volume_serial_hash THEN 1 ELSE 0 END
+                 + CASE WHEN db.smbios_uuid_hash IS NOT NULL AND db.smbios_uuid_hash=df.smbios_uuid_hash THEN 1 ELSE 0 END) >= 2)))
             AND (@requireDevice=FALSE OR s.device_fingerprint_hash IS NOT NULL)
             """,c);
         cmd.Parameters.AddWithValue("hash",hash);
