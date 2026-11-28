@@ -21,7 +21,7 @@ public static class ProcessInjectionScanner
         var findings = new List<InjectionFinding>();
         try
         {
-            var args = string.Join(' ', target.StartInfo.ArgumentList);
+            var args = string.Join(" ", target.StartInfo.ArgumentList);
             foreach (var option in AgentSwitches)
             {
                 if (args.Contains(option, StringComparison.OrdinalIgnoreCase))
