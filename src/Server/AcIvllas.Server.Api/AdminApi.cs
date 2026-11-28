@@ -380,10 +380,10 @@ public static class AdminApi
             if (!await rd.ReadAsync(ct)) return Results.NotFound(new { error="No published build." });
             var build = new { id=rd.GetGuid(0), version=rd.GetString(1), sha256=rd.GetString(2), size=rd.GetInt64(3), downloadUrl="/v1/client/build/latest/download" };
             await rd.CloseAsync();
-            await using var modsCmd = new NpgsqlCommand("SELECT id,name,version,sha256,file_size,mod_kind,'/v1/client/mods/' || id::text || '/download' FROM managed_mods WHERE is_enabled ORDER BY mod_kind DESC,name", c);
+            await using var modsCmd = new NpgsqlCommand("SELECT id,name,version,sha256,file_size,mod_kind,file_name,'/v1/client/mods/' || id::text || '/download' FROM managed_mods WHERE is_enabled ORDER BY mod_kind DESC,name", c);
             await using var modsRd = await modsCmd.ExecuteReaderAsync(ct);
             var mods = new List<object>();
-            while (await modsRd.ReadAsync(ct)) mods.Add(new { id=modsRd.GetGuid(0), name=modsRd.GetString(1), version=modsRd.GetString(2), sha256=modsRd.GetString(3), size=modsRd.GetInt64(4), kind=modsRd.GetString(5), downloadUrl=modsRd.GetString(6) });
+            while (await modsRd.ReadAsync(ct)) mods.Add(new { id=modsRd.GetGuid(0), name=modsRd.GetString(1), version=modsRd.GetString(2), sha256=modsRd.GetString(3), size=modsRd.GetInt64(4), kind=modsRd.GetString(5), fileName=modsRd.GetString(6), downloadUrl=modsRd.GetString(7) });
             return Results.Ok(new { build, mods });
         });
 
