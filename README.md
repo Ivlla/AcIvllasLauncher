@@ -22,14 +22,16 @@ The WPF launcher project is `src/Launcher/AcIvllas.Launcher`. Forge installation
 
 ## First launch
 
-1. Start the AcIvllas API and PostgreSQL as described below.
-2. Run the WPF launcher.
-3. Enter the API URL and your server account credentials.
+1. Start PostgreSQL and the AcIvllas API as described below, and apply all database migrations.
+2. An administrator must publish a build ZIP and enable the required/optional mod JARs in the admin panel.
+3. Run the WPF launcher, enter the API URL and server account credentials, and accept the disclosed device-fingerprint notice.
 4. Confirm the Java 17 executable and Minecraft game directory.
-5. Click **Open official Forge site**, download the Forge 1.20.1 installer, then click **Install Forge 1.20.1** and select the downloaded JAR. In the Forge installer choose **Install client** and select the same game directory configured in AcIvllas Launcher. The installer is run interactively rather than silently automated.
-6. Click **Launch Minecraft**.
+5. Select only the optional mods approved by the server administrator.
+6. Click **Launch Minecraft**. The launcher downloads the published build, verifies its SHA-256, safely extracts it into the game directory, installs required mods and selected approved optional mods, and moves all other local JARs out of the active `mods` folder into quarantine.
 
-The launcher currently creates an offline Minecraft identity using the nickname entered in the launcher. This works only with servers configured for offline-mode or a compatible custom authentication layer. It does **not** authenticate a Microsoft/Mojang account and cannot join a normal online-mode server. The API access token is currently used only to unlock the launcher UI; it is not sent to or validated by the Minecraft server. Therefore API login alone does not secure entry to an offline-mode Minecraft server. Microsoft account authentication or a separately designed server-side authentication handshake is required before this can be used as a secure production launcher.
+The build ZIP must contain files with paths relative to the Minecraft game directory (for example `versions/...`, `libraries/...`, `assets/...`, and configuration files). Do not include a `mods/` directory in the build ZIP: upload each mod separately through the admin panel and classify it as required or optional. The launcher manages the active `mods` directory from this administrator-approved list only. The interactive official Forge installer remains available as a manual recovery option.
+
+The launcher currently creates an offline Minecraft identity using the nickname entered in the launcher. This works only with servers configured for offline-mode or a compatible custom authentication layer. It does **not** authenticate a Microsoft/Mojang account and cannot join a normal online-mode server. The API access token authorizes content downloads and security telemetry, but it is not sent to or validated by the Minecraft server. Therefore API login and hardware bans alone do not secure direct access to an offline-mode Minecraft server. Microsoft account authentication or a separately designed server-side authentication handshake is required before this can be used as a secure production launcher.
 
 ## Administrator panel and server-managed content
 
@@ -46,7 +48,7 @@ The panel currently provides:
 - security event history and basic server counters;
 - device fingerprint review, linked-account correlation, and hardware bans/unbans.
 
-Players cannot upload local mods through the launcher: the local optional-mod folder and player mod picker have been removed. The client content API exposes only the currently published build and enabled administrator-managed mods. Required/optional classification is controlled by staff. The launcher-side automatic sync of this remote manifest is the next integration step; until that is complete, uploaded content is stored and served by the API but is not yet automatically installed by the launcher.
+Players cannot upload local mods through the launcher: the local optional-mod folder and player mod picker have been removed. The client content API exposes only the currently published build and enabled administrator-managed mods. Required/optional classification is controlled by staff. The launcher consumes the authenticated content manifest, verifies each downloaded file against its SHA-256 and expected size, installs required mods and selected administrator-approved optional mods, and quarantines unapproved local JARs before game launch.
 
 The launcher requests consent before device registration. It sends a SHA-256 digest derived from Windows MachineGuid, the system-volume serial, and (when available) the SMBIOS system UUID; the raw values are not sent or stored. The API binds the digest to the session, correlates reuse across accounts, and checks the administrator-maintained device ban list. This is a privacy-minimized risk signal, not hardware attestation: a determined attacker with control of Windows can spoof or reset identifiers. Do not treat it as impossible to bypass or as the sole basis for an automatic permanent ban.
 
