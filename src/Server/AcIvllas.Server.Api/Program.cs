@@ -24,12 +24,18 @@ builder.Services.AddRateLimiter(options =>
         limiter.Window = TimeSpan.FromMinutes(1);
         limiter.QueueLimit = 0;
     });
+    options.AddFixedWindowLimiter("telemetry", limiter =>
+    {
+        limiter.PermitLimit = 30;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
 });
 
 var app = builder.Build();
+app.UseHttpsRedirection();
 app.UseDefaultFiles();
 app.UseStaticFiles();
-app.UseHttpsRedirection();
 app.UseRateLimiter();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));\napp.MapAdminApi();\napp.MapClientApi();
 app.MapPost("/v1/auth/login", LoginAsync).RequireRateLimiting("auth");
