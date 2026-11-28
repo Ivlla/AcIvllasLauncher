@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Security.Cryptography;
 using AcIvllas.Protocol;
 
 namespace AcIvllas.Launcher.Core;
@@ -36,6 +37,47 @@ public sealed class LauncherApiClient(HttpClient httpClient)
         await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ProofResponse>(cancellationToken: ct)
             ?? throw new InvalidOperationException("Empty proof response.");
+    }
+
+    public async Task<ClientContentManifest> GetContentManifestAsync(string accessToken, CancellationToken ct = default)
+    {
+        using var message = CreateAuthorizedRequest(HttpMethod.Get, "v1/client/content", accessToken);
+        using var response = await httpClient.SendAsync(message, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<ClientContentManifest>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Empty managed content manifest.");
+    }
+
+    public async Task DownloadVerifiedFileAsync(string accessToken, string relativeUrl, string destinationPath,
+        string expectedSha256, long expectedSize, CancellationToken ct = default)
+    {
+        if (!relativeUrl.StartsWith("/v1/client/", StringComparison.Ordinal))
+            throw new InvalidOperationException("Refusing a download URL outside the authenticated client content API.");
+        using var message = CreateAuthorizedRequest(HttpMethod.Get, relativeUrl, accessToken);
+        using var response = await httpClient.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
+        await EnsureSuccessAsync(response, ct);
+        Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+        try
+        {
+            await using (var input = await response.Content.ReadAsStreamAsync(ct))
+            await using (var output = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+                await input.CopyToAsync(output, ct);
+
+            var info = new FileInfo(destinationPath);
+            if (info.Length != expectedSize)
+                throw new InvalidDataException("Downloaded content size does not match the server manifest.");
+            await using var verify = File.OpenRead(destinationPath);
+            var actual = Convert.ToHexString(await SHA256.HashDataAsync(verify, ct)).ToLowerInvariant();
+            if (!CryptographicOperations.FixedTimeEquals(
+                    System.Text.Encoding.ASCII.GetBytes(actual),
+                    System.Text.Encoding.ASCII.GetBytes(expectedSha256.ToLowerInvariant())))
+                throw new InvalidDataException("Downloaded content SHA-256 does not match the server manifest.");
+        }
+        catch
+        {
+            if (File.Exists(destinationPath)) File.Delete(destinationPath);
+            throw;
+        }
     }
 
     public async Task<DeviceRegistrationResponse> RegisterDeviceAsync(string accessToken, string fingerprintHash, int signalCount, CancellationToken ct = default)
