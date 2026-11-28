@@ -1,62 +1,77 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Net.Http;
 using System.Windows;
+using AcIvllas.Bootstrapper;
 using AcIvllas.Launcher.Core;
+using Microsoft.Win32;
 
 namespace AcIvllas.Launcher;
 
 public partial class MainWindow : Window
 {
-    private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(15) };
+    private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly LauncherApiClient _apiClient;
+    private readonly ObservableCollection<OptionalModEntry> _optionalMods = [];
+    private readonly ForgeInstaller _forgeInstaller;
+    private readonly ForgeProfileLauncher _gameLauncher = new();
     private string? _accessToken;
+    private OptionalModsManager? _modsManager;
 
     public MainWindow()
     {
         InitializeComponent();
         _apiClient = new LauncherApiClient(_httpClient);
+        _forgeInstaller = new ForgeInstaller(_httpClient);
+        OptionalModsList.ItemsSource = _optionalMods;
+
+        GameDirectoryTextBox.Text = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
+        JavaPathTextBox.Text = FindJavaExecutable();
     }
 
     private async void LoginButton_Click(object sender, RoutedEventArgs e)
     {
         var username = UsernameTextBox.Text.Trim();
         var password = PasswordInput.Password;
-
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
         {
-            SetStatus("Укажите логин и пароль.", isError: true);
+            SetStatus("Укажите логин и пароль.", true);
             return;
         }
 
         if (!Uri.TryCreate(ApiAddressTextBox.Text.Trim(), UriKind.Absolute, out var apiAddress))
         {
-            SetStatus("Укажите корректный адрес API.", isError: true);
+            SetStatus("Укажите корректный адрес API.", true);
             return;
         }
 
         LoginButton.IsEnabled = false;
-        SetStatus("Выполняется вход...", isError: false);
-
+        SetStatus("Выполняется вход...", false);
         try
         {
             var login = await _apiClient.LoginAsync(apiAddress, username, password);
             _accessToken = login.AccessToken;
             PasswordInput.Clear();
-            SetStatus($"Вход выполнен. Сессия действует до {login.ExpiresAt.LocalDateTime:g}.", isError: false);
+            GamePanel.Visibility = Visibility.Visible;
+            LoginButton.Content = "Вход выполнен";
+            LoadOptionalMods();
+            SetStatus($"Авторизация успешна. Сессия действует до {login.ExpiresAt.LocalDateTime:g}.", false);
         }
         catch (HttpRequestException ex)
         {
             _accessToken = null;
-            SetStatus(ex.Message, isError: true);
+            SetStatus(ex.Message, true);
         }
         catch (TaskCanceledException)
         {
             _accessToken = null;
-            SetStatus("Превышено время ожидания ответа API.", isError: true);
+            SetStatus("Превышено время ожидания ответа API.", true);
         }
         catch (Exception ex)
         {
             _accessToken = null;
-            SetStatus($"Не удалось выполнить вход: {ex.Message}", isError: true);
+            SetStatus("Ошибка входа: " + ex.Message, true);
         }
         finally
         {
@@ -65,12 +80,155 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void InstallForgeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!EnsureAuthenticated()) return;
+        if (!TryGetGameSettings(out var java, out var gameDirectory)) return;
+
+        SetBusy(true);
+        var progress = new Progress<string>(message => SetStatus(message, false));
+        try
+        {
+            await _forgeInstaller.InstallForge1201Async(java, gameDirectory, progress);
+            LoadOptionalMods();
+            SetStatus("Forge 1.20.1 успешно установлен. Можно запускать игру.", false);
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Не удалось установить Forge: " + ex.Message, true);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private void LaunchButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!EnsureAuthenticated()) return;
+        if (!TryGetGameSettings(out var java, out var gameDirectory)) return;
+
+        var playerName = UsernameTextBox.Text.Trim();
+        SetBusy(true);
+        try
+        {
+            _modsManager = new OptionalModsManager(gameDirectory);
+            _modsManager.Apply(_optionalMods);
+            var process = _gameLauncher.Start(java, gameDirectory, playerName);
+            process.EnableRaisingEvents = true;
+            process.Exited += (_, _) => Dispatcher.Invoke(() =>
+            {
+                SetBusy(false);
+                SetStatus($"Minecraft завершил работу (код {process.ExitCode}).", process.ExitCode != 0);
+                process.Dispose();
+            });
+            SetStatus("Minecraft запущен. Лаунчер можно свернуть.", false);
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false);
+            SetStatus("Не удалось запустить Minecraft: " + ex.Message, true);
+        }
+    }
+
+    private void OpenModsFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetGameSettings(out _, out var gameDirectory)) return;
+        try
+        {
+            var manager = new OptionalModsManager(gameDirectory);
+            var folder = manager.GetSourceDirectory();
+            Process.Start(new ProcessStartInfo { FileName = "explorer.exe", ArgumentList = { folder }, UseShellExecute = true });
+            LoadOptionalMods();
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Не удалось открыть папку модов: " + ex.Message, true);
+        }
+    }
+
+    private void LoadOptionalMods()
+    {
+        if (!TryGetGameSettings(out _, out var gameDirectory, showError: false)) return;
+        _modsManager = new OptionalModsManager(gameDirectory);
+        _optionalMods.Clear();
+        foreach (var mod in _modsManager.Load()) _optionalMods.Add(mod);
+    }
+
+    private bool TryGetGameSettings(out string java, out string gameDirectory, bool showError = true)
+    {
+        java = JavaPathTextBox.Text.Trim();
+        gameDirectory = GameDirectoryTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(java) || !File.Exists(java))
+        {
+            if (showError) SetStatus("Укажи существующий путь к java.exe.", true);
+            return false;
+        }
+        if (!string.Equals(Path.GetFileName(java), "java.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            if (showError) SetStatus("Нужен путь именно к java.exe, не javaw.exe.", true);
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(gameDirectory))
+        {
+            if (showError) SetStatus("Укажи папку Minecraft.", true);
+            return false;
+        }
+        try
+        {
+            gameDirectory = Path.GetFullPath(gameDirectory);
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            if (showError) SetStatus("Некорректная папка Minecraft: " + ex.Message, true);
+            return false;
+        }
+    }
+
+    private bool EnsureAuthenticated()
+    {
+        if (!string.IsNullOrWhiteSpace(_accessToken)) return true;
+        SetStatus("Сначала войдите в аккаунт сервера.", true);
+        return false;
+    }
+
+    private void SetBusy(bool busy)
+    {
+        InstallForgeButton.IsEnabled = !busy;
+        LaunchButton.IsEnabled = !busy;
+        OpenModsFolderButton.IsEnabled = !busy;
+        LoginButton.IsEnabled = !busy;
+    }
+
     private void SetStatus(string message, bool isError)
     {
         StatusTextBlock.Text = message;
         StatusTextBlock.Foreground = isError
             ? System.Windows.Media.Brushes.OrangeRed
             : System.Windows.Media.Brushes.LightGray;
+    }
+
+    private static string FindJavaExecutable()
+    {
+        var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
+        if (!string.IsNullOrWhiteSpace(javaHome))
+        {
+            var candidate = Path.Combine(javaHome, "bin", "java.exe");
+            if (File.Exists(candidate)) return candidate;
+        }
+
+        var path = Environment.GetEnvironmentVariable("PATH")?.Split(Path.PathSeparator) ?? [];
+        foreach (var directory in path)
+        {
+            try
+            {
+                var candidate = Path.Combine(directory.Trim(), "java.exe");
+                if (File.Exists(candidate)) return candidate;
+            }
+            catch (ArgumentException) { }
+        }
+        return string.Empty;
     }
 
     protected override void OnClosed(EventArgs e)
