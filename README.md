@@ -18,7 +18,7 @@ dotnet restore ./AcIvllasLauncher.sln
 dotnet build ./AcIvllasLauncher.sln -c Release
 ```
 
-The WPF launcher project is `src/Launcher/AcIvllas.Launcher`. Forge installation is performed with the official interactive installer; this launcher does not silently download or install Forge.
+The WPF launcher project is `src/Launcher/AcIvllas.Launcher`. The launcher can install the recommended Minecraft Forge 1.20.1 client automatically from the official Forge Maven repository.
 
 ## First launch
 
