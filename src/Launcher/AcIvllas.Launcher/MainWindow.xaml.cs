@@ -139,7 +139,7 @@ public partial class MainWindow : Window
         });
     }
 
-    private void LaunchButton_Click(object sender, RoutedEventArgs e)
+    private async void LaunchButton_Click(object sender, RoutedEventArgs e)
     {
         if (!EnsureAuthenticated()) return;
         if (!TryGetGameSettings(out var java, out var gameDirectory)) return;
@@ -148,6 +148,9 @@ public partial class MainWindow : Window
         SetBusy(true);
         try
         {
+            SaveOptionalModSelection();
+            await _modsSynchronizer.SyncAsync(_accessToken ?? throw new InvalidOperationException("Session expired."),
+                gameDirectory, _optionalMods.Where(mod => mod.IsSelected).Select(mod => mod.Id));
             var process = _gameLauncher.Start(java, gameDirectory, playerName);
             _monitorCancellation?.Cancel();
             _monitorCancellation = new CancellationTokenSource();
