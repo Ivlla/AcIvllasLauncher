@@ -88,6 +88,21 @@ public static class AdminApi
             return Results.Ok(new { banned = true });
         });
 
+        app.MapPost("/v1/admin/players/{accountId:guid}/unban", async Task<IResult> (Guid accountId, HttpRequest request, Database db, CancellationToken ct) =>
+        {
+            if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
+            await using var c = await db.OpenConnectionAsync(ct);
+            await using var tx = await c.BeginTransactionAsync(ct);
+            await using var account = new NpgsqlCommand("UPDATE accounts SET is_banned=FALSE WHERE id=@id", c, tx);
+            account.Parameters.AddWithValue("id", accountId);
+            if (await account.ExecuteNonQueryAsync(ct) == 0) return Results.NotFound();
+            await using var bans = new NpgsqlCommand("UPDATE player_bans SET revoked_at=now() WHERE account_id=@id AND revoked_at IS NULL", c, tx);
+            bans.Parameters.AddWithValue("id", accountId);
+            await bans.ExecuteNonQueryAsync(ct);
+            await tx.CommitAsync(ct);
+            return Results.Ok(new { unbanned = true });
+        });
+
         app.MapPost("/v1/admin/bans/{banId:guid}/revoke", async Task<IResult> (Guid banId, HttpRequest request, Database db, CancellationToken ct) =>
         {
             if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
