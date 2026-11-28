@@ -43,18 +43,22 @@ The panel currently provides:
 - player list and active ban history, ban and unban actions;
 - upload of ZIP game builds, SHA-256 calculation, and publication;
 - upload of approved JAR mods as **required** or **optional**, plus enable/disable controls;
-- security event history and basic server counters.
+- security event history and basic server counters;
+- device fingerprint review, linked-account correlation, and hardware bans/unbans.
 
 Players cannot upload local mods through the launcher: the local optional-mod folder and player mod picker have been removed. The client content API exposes only the currently published build and enabled administrator-managed mods. Required/optional classification is controlled by staff. The launcher-side automatic sync of this remote manifest is the next integration step; until that is complete, uploaded content is stored and served by the API but is not yet automatically installed by the launcher.
+
+The launcher requests consent before device registration. It sends a SHA-256 digest derived from Windows MachineGuid and the system-volume serial; the raw values are not sent or stored. The API binds the digest to the session, correlates reuse across accounts, and checks the administrator-maintained device ban list. This is a privacy-minimized risk signal, not hardware attestation: a determined attacker with control of Windows can spoof or reset identifiers. Do not treat it as impossible to bypass or as the sole basis for an automatic permanent ban.
 
 Content files are stored outside the database in `ACIVLLAS_CONTENT_ROOT` (defaults to an API-local `content` directory). Set this to a persistent directory with sufficient disk space and back it up. Use HTTPS for any non-local deployment. Do not expose the database or operator credentials to players.
 
 ### Database migration
 
-For a fresh Docker database, `docker compose` mounts both schema scripts and PostgreSQL applies them on first initialization. For an existing database, apply the new migration manually:
+For a fresh Docker database, `docker compose` mounts both schema scripts and PostgreSQL applies them on first initialization. For an existing database, apply the migrations manually in order:
 
 ```powershell
 psql "$env:ACIVLLAS_DB" -f deployment/database/002_admin_and_content.sql
+psql "$env:ACIVLLAS_DB" -f deployment/database/003_device_bans.sql
 ```
 
 The Docker entrypoint initialization scripts do not rerun on an already initialized persistent volume.
