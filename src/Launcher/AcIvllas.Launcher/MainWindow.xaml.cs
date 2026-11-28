@@ -59,6 +59,8 @@ public partial class MainWindow : Window
             var login = await _apiClient.LoginAsync(apiAddress, username, password);
             var fingerprint = DeviceFingerprintProvider.Create();
             await _apiClient.RegisterDeviceAsync(login.AccessToken, fingerprint.Hash, fingerprint.SignalCount);
+            var contentManifest = await _apiClient.GetContentManifestAsync(login.AccessToken);
+            LoadOptionalMods(contentManifest.Mods);
             _accessToken = login.AccessToken;
             PasswordInput.Clear();
             GamePanel.Visibility = Visibility.Visible;
