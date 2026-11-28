@@ -11,7 +11,7 @@ public static class AdminApi
     public static void MapAdminApi(this WebApplication app)
     {
         app.MapGet("/admin", () => Results.Redirect("/admin/index.html"));
-        app.MapGet("/v1/admin/overview", async (HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapGet("/v1/admin/overview", async Task<IResult> (HttpRequest request, Database db, CancellationToken ct) =>
         {
             var admin = await AuthenticateAdminAsync(request, db, ct);
             if (admin is null) return Results.Unauthorized();
@@ -30,7 +30,7 @@ public static class AdminApi
             return Results.Ok(new { players = rd.GetInt64(0), banned = rd.GetInt64(1), builds = rd.GetInt64(2), managedMods = rd.GetInt64(3), securityEvents24h = rd.GetInt64(4) });
         });
 
-        app.MapGet("/v1/admin/players", async (HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapGet("/v1/admin/players", async Task<IResult> (HttpRequest request, Database db, CancellationToken ct) =>
         {
             if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
@@ -46,7 +46,7 @@ public static class AdminApi
             return Results.Ok(rows);
         });
 
-        app.MapGet("/v1/admin/bans", async (HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapGet("/v1/admin/bans", async Task<IResult> (HttpRequest request, Database db, CancellationToken ct) =>
         {
             if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
@@ -62,7 +62,7 @@ public static class AdminApi
             return Results.Ok(rows);
         });
 
-        app.MapPost("/v1/admin/players/{accountId:guid}/ban", async (Guid accountId, BanRequest body, HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapPost("/v1/admin/players/{accountId:guid}/ban", async Task<IResult> (Guid accountId, BanRequest body, HttpRequest request, Database db, CancellationToken ct) =>
         {
             var admin = await AuthenticateAdminAsync(request, db, ct);
             if (admin is null) return Results.Unauthorized();
@@ -88,7 +88,7 @@ public static class AdminApi
             return Results.Ok(new { banned = true });
         });
 
-        app.MapPost("/v1/admin/bans/{banId:guid}/revoke", async (Guid banId, HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapPost("/v1/admin/bans/{banId:guid}/revoke", async Task<IResult> (Guid banId, HttpRequest request, Database db, CancellationToken ct) =>
         {
             if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
@@ -97,7 +97,7 @@ public static class AdminApi
             return await cmd.ExecuteNonQueryAsync(ct) == 0 ? Results.NotFound() : Results.Ok(new { revoked = true });
         });
 
-        app.MapGet("/v1/admin/builds", async (HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapGet("/v1/admin/builds", async Task<IResult> (HttpRequest request, Database db, CancellationToken ct) =>
         {
             if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
@@ -108,7 +108,7 @@ public static class AdminApi
             return Results.Ok(rows);
         });
 
-        app.MapPost("/v1/admin/builds", async (HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
+        app.MapPost("/v1/admin/builds", async Task<IResult> (HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
         {
             var admin = await AuthenticateAdminAsync(request, db, ct);
             if (admin is null) return Results.Unauthorized();
@@ -142,7 +142,7 @@ public static class AdminApi
             catch { if (File.Exists(path)) File.Delete(path); throw; }
         });
 
-        app.MapPost("/v1/admin/builds/{buildId:guid}/publish", async (Guid buildId, HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapPost("/v1/admin/builds/{buildId:guid}/publish", async Task<IResult> (Guid buildId, HttpRequest request, Database db, CancellationToken ct) =>
         {
             if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
@@ -157,7 +157,7 @@ public static class AdminApi
             return Results.Ok(new { published = true });
         });
 
-        app.MapPost("/v1/admin/mods", async (HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
+        app.MapPost("/v1/admin/mods", async Task<IResult> (HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
         {
             var admin = await AuthenticateAdminAsync(request, db, ct);
             if (admin is null) return Results.Unauthorized();
@@ -191,7 +191,7 @@ public static class AdminApi
             return Results.Ok(new { name, version, kind, sha256 = hash });
         });
 
-        app.MapGet("/v1/admin/mods", async (HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapGet("/v1/admin/mods", async Task<IResult> (HttpRequest request, Database db, CancellationToken ct) =>
         {
             if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
@@ -202,7 +202,7 @@ public static class AdminApi
             return Results.Ok(rows);
         });
 
-        app.MapPatch("/v1/admin/mods/{modId:guid}", async (Guid modId, ModStateRequest body, HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapPatch("/v1/admin/mods/{modId:guid}", async Task<IResult> (Guid modId, ModStateRequest body, HttpRequest request, Database db, CancellationToken ct) =>
         {
             if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
@@ -211,7 +211,7 @@ public static class AdminApi
             return await cmd.ExecuteNonQueryAsync(ct) == 0 ? Results.NotFound() : Results.Ok(new { updated = true });
         });
 
-        app.MapGet("/v1/admin/security-events", async (HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapGet("/v1/admin/security-events", async Task<IResult> (HttpRequest request, Database db, CancellationToken ct) =>
         {
             if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
@@ -226,7 +226,7 @@ public static class AdminApi
             return Results.Ok(rows);
         });
 
-        app.MapGet("/v1/admin/devices", async (HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapGet("/v1/admin/devices", async Task<IResult> (HttpRequest request, Database db, CancellationToken ct) =>
         {
             if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
@@ -244,7 +244,7 @@ public static class AdminApi
             return Results.Ok(rows);
         });
 
-        app.MapPost("/v1/admin/device-bans", async (DeviceBanRequest body, HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapPost("/v1/admin/device-bans", async Task<IResult> (DeviceBanRequest body, HttpRequest request, Database db, CancellationToken ct) =>
         {
             var admin = await AuthenticateAdminAsync(request, db, ct);
             if (admin is null) return Results.Unauthorized();
@@ -265,7 +265,7 @@ public static class AdminApi
             return Results.Ok(new { banned = true });
         });
 
-        app.MapPost("/v1/admin/device-bans/{fingerprintHash}/revoke", async (string fingerprintHash, HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapPost("/v1/admin/device-bans/{fingerprintHash}/revoke", async Task<IResult> (string fingerprintHash, HttpRequest request, Database db, CancellationToken ct) =>
         {
             if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
             if (!System.Text.RegularExpressions.Regex.IsMatch(fingerprintHash, "^[a-fA-F0-9]{64}$")) return Results.BadRequest();
@@ -278,7 +278,7 @@ public static class AdminApi
 
     public static void MapClientApi(this WebApplication app)
     {
-        app.MapPost("/v1/security/device", async (DeviceRegistrationRequest body, HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapPost("/v1/security/device", async Task<IResult> (DeviceRegistrationRequest body, HttpRequest request, Database db, CancellationToken ct) =>
         {
             var account = await AuthenticatePlayerAsync(request, db, ct);
             if (account is null) return Results.Unauthorized();
@@ -324,7 +324,7 @@ public static class AdminApi
             return Results.Ok(new { allowed = true, linkedAccounts, sharedDevice = linkedAccounts > 1 });
         });
 
-        app.MapPost("/v1/security/events", async (SecurityEventRequest body, HttpRequest request, Database db, CancellationToken ct) =>
+        app.MapPost("/v1/security/events", async Task<IResult> (SecurityEventRequest body, HttpRequest request, Database db, CancellationToken ct) =>
         {
             var account = await AuthenticatePlayerAsync(request, db, ct);
             if (account is null) return Results.Unauthorized();
@@ -351,7 +351,7 @@ public static class AdminApi
             return Results.Accepted();
         });
 
-        app.MapGet("/v1/client/content", async (HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
+        app.MapGet("/v1/client/content", async Task<IResult> (HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
         {
             var account = await AuthenticatePlayerAsync(request, db, ct);
             if (account is null) return Results.Unauthorized();
@@ -370,7 +370,7 @@ public static class AdminApi
             return Results.Ok(new { build, mods });
         });
 
-        app.MapGet("/v1/client/build/latest/download", async (HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
+        app.MapGet("/v1/client/build/latest/download", async Task<IResult> (HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
         {
             if (await AuthenticatePlayerAsync(request, db, ct) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
@@ -382,7 +382,7 @@ public static class AdminApi
             return File.Exists(path) ? Results.File(path,"application/zip",name,enableRangeProcessing:true) : Results.NotFound();
         });
 
-        app.MapGet("/v1/client/mods/{modId:guid}/download", async (Guid modId, HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
+        app.MapGet("/v1/client/mods/{modId:guid}/download", async Task<IResult> (Guid modId, HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
         {
             if (await AuthenticatePlayerAsync(request, db, ct) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
