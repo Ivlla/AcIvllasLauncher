@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Collections.ObjectModel;
+using System.Text.Json;
 using System.IO;
 using System.Net.Http;
 using Microsoft.Win32;
@@ -13,6 +15,8 @@ public partial class MainWindow : Window
 {
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly LauncherApiClient _apiClient;
+    private readonly ManagedModsSynchronizer _modsSynchronizer;
+    private readonly ObservableCollection<ManagedOptionalMod> _optionalMods = [];
     private readonly ForgeInstaller _forgeInstaller = new();
     private readonly ForgeProfileLauncher _gameLauncher = new();
     private string? _accessToken;
@@ -22,6 +26,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _apiClient = new LauncherApiClient(_httpClient);
+        _modsSynchronizer = new ManagedModsSynchronizer(_apiClient);
+        OptionalModsList.ItemsSource = _optionalMods;
 
         GameDirectoryTextBox.Text = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
