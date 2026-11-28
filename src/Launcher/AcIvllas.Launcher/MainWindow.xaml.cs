@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using System.Windows;
 using AcIvllas.Bootstrapper;
 using AcIvllas.Launcher.Core;
+using AcIvllas.Security.Processes;
 
 namespace AcIvllas.Launcher;
 
@@ -15,6 +16,7 @@ public partial class MainWindow : Window
     private readonly ForgeInstaller _forgeInstaller = new();
     private readonly ForgeProfileLauncher _gameLauncher = new();
     private string? _accessToken;
+    private CancellationTokenSource? _monitorCancellation;
 
     public MainWindow()
     {
@@ -135,6 +137,9 @@ public partial class MainWindow : Window
         try
         {
             var process = _gameLauncher.Start(java, gameDirectory, playerName);
+            _monitorCancellation?.Cancel();
+            _monitorCancellation = new CancellationTokenSource();
+            _ = MonitorGameProcessAsync(process, _monitorCancellation.Token);
             process.EnableRaisingEvents = true;
             process.Exited += (_, _) => Dispatcher.Invoke(() =>
             {
@@ -149,6 +154,33 @@ public partial class MainWindow : Window
             SetBusy(false);
             SetStatus("Не удалось запустить Minecraft: " + ex.Message, true);
         }
+    }
+
+    private async Task MonitorGameProcessAsync(Process process, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+            while (!cancellationToken.IsCancellationRequested && !process.HasExited)
+            {
+                var findings = ProcessInjectionScanner.Scan(process);
+                foreach (var finding in findings)
+                {
+                    try
+                    {
+                        await _apiClient.ReportSecurityEventAsync(_accessToken ?? string.Empty, finding.Code,
+                            new { finding.Message, finding.ModulePath, processId = process.Id }, cancellationToken);
+                    }
+                    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+                    {
+                        // Telemetry failure must not terminate Minecraft or block the player.
+                    }
+                }
+                await Task.Delay(TimeSpan.FromSeconds(15), cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception) { /* Process inspection is best-effort telemetry. */ }
     }
 
     private bool TryGetGameSettings(out string java, out string gameDirectory)
@@ -239,6 +271,8 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _accessToken = null;
+        _monitorCancellation?.Cancel();
+        _monitorCancellation?.Dispose();
         _httpClient.Dispose();
         base.OnClosed(e);
     }
