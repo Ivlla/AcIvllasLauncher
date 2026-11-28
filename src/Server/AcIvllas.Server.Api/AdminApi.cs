@@ -465,6 +465,8 @@ public static class AdminApi
             var normalized=entry.FullName.Replace('\\','/');
             if(normalized.StartsWith('/') || normalized.Split('/').Any(part=>part=="..") || normalized.Contains(':'))
                 throw new InvalidDataException("Build archive contains an unsafe path.");
+            if (((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000)
+                throw new InvalidDataException("Build archive contains a symbolic link.");
             total=checked(total+entry.Length);
             if(total>8L*1024*1024*1024) throw new InvalidDataException("Uncompressed build exceeds 8 GiB.");
         }
