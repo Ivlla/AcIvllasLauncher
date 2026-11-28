@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using AcIvllas.Protocol;
 
 namespace AcIvllas.Launcher.Core;
@@ -74,9 +75,16 @@ public sealed class LauncherApiClient(HttpClient httpClient)
             _ => $"API request failed: {(int)response.StatusCode} {response.ReasonPhrase}."
         };
 
-        var apiError = await response.Content.ReadFromJsonAsync<ApiError>(cancellationToken: ct);
-        if (!string.IsNullOrWhiteSpace(apiError?.Message))
-            message = apiError.Message;
+        try
+        {
+            var apiError = await response.Content.ReadFromJsonAsync<ApiError>(cancellationToken: ct);
+            if (!string.IsNullOrWhiteSpace(apiError?.Message))
+                message = apiError.Message;
+        }
+        catch (JsonException)
+        {
+            // Keep the status-based message when the API response is not an ApiError JSON document.
+        }
 
         throw new HttpRequestException(message, null, response.StatusCode);
     }
