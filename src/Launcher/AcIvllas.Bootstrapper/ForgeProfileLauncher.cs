@@ -106,6 +106,13 @@ public sealed class ForgeProfileLauncher
         };
         AddArguments(baseProfile, "jvm", substitutions, startInfo.ArgumentList);
         AddArguments(forge, "jvm", substitutions, startInfo.ArgumentList);
+
+        // Forge's module path must not contain the vanilla version JAR. If it does,
+        // Java derives an automatic module name such as "_1._20._1", which collides
+        // with Forge's transformed "minecraft" module because both export net.minecraft.*.
+        // Keep the vanilla JAR on the regular -cp below, but remove it from -p/--module-path.
+        RemoveClientJarFromModulePath(startInfo.ArgumentList, clientJar);
+
         AddLoggingArgument(forge, baseProfile, game, substitutions, startInfo.ArgumentList);
         if (!startInfo.ArgumentList.Any(x => x.StartsWith("-Xmx", StringComparison.Ordinal)))
             startInfo.ArgumentList.Add("-Xmx2G");
@@ -436,6 +443,53 @@ public sealed class ForgeProfileLauncher
 
             arguments[i] = value;
         }
+    }
+
+    private static void RemoveClientJarFromModulePath(
+        System.Collections.Generic.IList<string> arguments,
+        string clientJar)
+    {
+        var fullClientJar = Path.GetFullPath(clientJar);
+
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            if (arguments[i] is "-p" or "--module-path")
+            {
+                if (i + 1 < arguments.Count)
+                    arguments[i + 1] = RemoveModulePathEntry(arguments[i + 1], fullClientJar);
+                i++;
+                continue;
+            }
+
+            const string modulePathPrefix = "--module-path=";
+            if (arguments[i].StartsWith(modulePathPrefix, StringComparison.Ordinal))
+            {
+                var value = arguments[i][modulePathPrefix.Length..];
+                arguments[i] = modulePathPrefix + RemoveModulePathEntry(value, fullClientJar);
+            }
+        }
+    }
+
+    private static string RemoveModulePathEntry(string modulePath, string fullClientJar)
+    {
+        var entries = modulePath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        var filtered = entries.Where(entry =>
+        {
+            try
+            {
+                return !string.Equals(
+                    Path.GetFullPath(entry),
+                    fullClientJar,
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                // Leave malformed or non-filesystem module path entries untouched.
+                return true;
+            }
+        });
+
+        return string.Join(Path.PathSeparator, filtered);
     }
 
     private static void RemoveFlag(System.Collections.Generic.IList<string> arguments, string option)
