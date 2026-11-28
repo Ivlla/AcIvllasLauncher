@@ -4,7 +4,8 @@ using AcIvllas.Protocol;
 using AcIvllas.Server.Core;
 using AcIvllas.Server.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
-using Npgsql;\nusing AcIvllas.Server.Api;
+using Npgsql;
+using AcIvllas.Server.Api;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Postgres")
