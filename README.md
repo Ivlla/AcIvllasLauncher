@@ -31,14 +31,33 @@ The WPF launcher project is `src/Launcher/AcIvllas.Launcher`. Forge installation
 
 The launcher currently creates an offline Minecraft identity using the nickname entered in the launcher. This works only with servers configured for offline-mode or a compatible custom authentication layer. It does **not** authenticate a Microsoft/Mojang account and cannot join a normal online-mode server. The API access token is currently used only to unlock the launcher UI; it is not sent to or validated by the Minecraft server. Therefore API login alone does not secure entry to an offline-mode Minecraft server. Microsoft account authentication or a separately designed server-side authentication handshake is required before this can be used as a secure production launcher.
 
-## Optional mods
+## Administrator panel and server-managed content
 
-1. Click **Open optional mods folder**.
-2. Put optional mod `.jar` files in the `optional-mods` folder inside the selected Minecraft game directory.
-3. Return to the launcher and click **Refresh list**.
-4. Check the mods you want enabled, then launch the game.
+The API serves the administrator panel at `/admin`. Sign in with an account that has the database `is_admin` flag. Promote the first trusted operator manually after creating the account:
 
-The launcher copies enabled optional mods into the Minecraft `mods` directory using the `acivllas_optional_` filename prefix. On the next launch it removes only files recorded in its own `acivllas-managed-mods.json` manifest. It does not delete or overwrite unrelated user-installed mods. Mod JARs are executable code: only enable files from sources you trust. Required server mods should be installed separately and should not be treated as optional.
+```sql
+UPDATE accounts SET is_admin = TRUE WHERE username = 'your_admin_login';
+```
+
+The panel currently provides:
+- player list and active ban history, ban and unban actions;
+- upload of ZIP game builds, SHA-256 calculation, and publication;
+- upload of approved JAR mods as **required** or **optional**, plus enable/disable controls;
+- security event history and basic server counters.
+
+Players cannot upload local mods through the launcher: the local optional-mod folder and player mod picker have been removed. The client content API exposes only the currently published build and enabled administrator-managed mods. Required/optional classification is controlled by staff. The launcher-side automatic sync of this remote manifest is the next integration step; until that is complete, uploaded content is stored and served by the API but is not yet automatically installed by the launcher.
+
+Content files are stored outside the database in `ACIVLLAS_CONTENT_ROOT` (defaults to an API-local `content` directory). Set this to a persistent directory with sufficient disk space and back it up. Use HTTPS for any non-local deployment. Do not expose the database or operator credentials to players.
+
+### Database migration
+
+For a fresh Docker database, `docker compose` mounts both schema scripts and PostgreSQL applies them on first initialization. For an existing database, apply the new migration manually:
+
+```powershell
+psql "$env:ACIVLLAS_DB" -f deployment/database/002_admin_and_content.sql
+```
+
+The Docker entrypoint initialization scripts do not rerun on an already initialized persistent volume.
 
 ## Run the API locally
 
