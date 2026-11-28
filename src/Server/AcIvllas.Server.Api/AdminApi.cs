@@ -288,7 +288,7 @@ public static class AdminApi
                 ON CONFLICT(fingerprint_hash) DO UPDATE SET
                     reason=EXCLUDED.reason, actor_account_id=EXCLUDED.actor_account_id, created_at=now(), revoked_at=NULL,
                     machine_guid_hash=EXCLUDED.machine_guid_hash, volume_serial_hash=EXCLUDED.volume_serial_hash,
-                    smbios_uuid_hash=EXCLUDED.smbios_uuid_hash
+                    smbios_uuid_hash=COALESCE(EXCLUDED.smbios_uuid_hash,device_fingerprints.smbios_uuid_hash)
                 """, c);
             cmd.Parameters.AddWithValue("hash", fingerprint);
             cmd.Parameters.AddWithValue("reason", reason);
