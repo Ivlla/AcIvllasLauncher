@@ -4,7 +4,7 @@ using AcIvllas.Protocol;
 using AcIvllas.Server.Core;
 using AcIvllas.Server.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
-using Npgsql;
+using Npgsql;\nusing AcIvllas.Server.Api;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Postgres")
@@ -26,7 +26,7 @@ builder.Services.AddRateLimiter(options =>
 var app = builder.Build();
 app.UseHttpsRedirection();
 app.UseRateLimiter();
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));\napp.MapAdminApi();\napp.MapClientApi();
 app.MapPost("/v1/auth/login", LoginAsync).RequireRateLimiting("auth");
 app.MapPost("/v1/security/challenge", CreateChallengeAsync);
 app.MapPost("/v1/security/proof", SubmitProofAsync);
@@ -39,7 +39,7 @@ static async Task<IResult> LoginAsync(LoginRequest request, Database db, Passwor
         return Results.BadRequest(new ApiError("invalid_request", "Invalid username or password format."));
 
     await using var connection = await db.OpenConnectionAsync(ct);
-    await using var command = new NpgsqlCommand("SELECT id, password_hash, is_banned FROM accounts WHERE username = @username", connection);
+    await using var command = new NpgsqlCommand("SELECT id, password_hash, (is_banned OR EXISTS (SELECT 1 FROM player_bans b WHERE b.account_id=accounts.id AND b.revoked_at IS NULL AND (b.expires_at IS NULL OR b.expires_at > now()))) FROM accounts WHERE username = @username", connection);
     command.Parameters.AddWithValue("username", request.Username.Trim());
     await using var reader = await command.ExecuteReaderAsync(ct);
     if (!await reader.ReadAsync(ct)) return Results.Unauthorized();
