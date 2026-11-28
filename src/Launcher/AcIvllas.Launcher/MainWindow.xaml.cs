@@ -143,7 +143,7 @@ public partial class MainWindow : Window
             var process = _gameLauncher.Start(java, gameDirectory, playerName);
             _monitorCancellation?.Cancel();
             _monitorCancellation = new CancellationTokenSource();
-            _ = MonitorGameProcessAsync(process, _monitorCancellation.Token);
+            _ = MonitorGameProcessAsync(process, gameDirectory, _monitorCancellation.Token);
             process.EnableRaisingEvents = true;
             process.Exited += (_, _) => Dispatcher.Invoke(() =>
             {
@@ -160,7 +160,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task MonitorGameProcessAsync(Process process, CancellationToken cancellationToken)
+    private async Task MonitorGameProcessAsync(Process process, string gameDirectory, CancellationToken cancellationToken)
     {
         try
         {
@@ -168,7 +168,7 @@ public partial class MainWindow : Window
             await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
             while (!cancellationToken.IsCancellationRequested && !process.HasExited)
             {
-                var findings = ProcessInjectionScanner.Scan(process);
+                var findings = ProcessInjectionScanner.Scan(process).Concat(JarInjectionIndicatorScanner.Scan(gameDirectory));
                 foreach (var finding in findings)
                 {
                     var key = finding.Code + "|" + finding.ModulePath;
