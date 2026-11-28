@@ -97,6 +97,17 @@ public static class AdminApi
             return await cmd.ExecuteNonQueryAsync(ct) == 0 ? Results.NotFound() : Results.Ok(new { revoked = true });
         });
 
+        app.MapGet("/v1/admin/builds", async (HttpRequest request, Database db, CancellationToken ct) =>
+        {
+            if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
+            await using var c = await db.OpenConnectionAsync(ct);
+            await using var cmd = new NpgsqlCommand("SELECT id,version,sha256,file_size,is_published,created_at FROM game_builds ORDER BY created_at DESC LIMIT 100", c);
+            await using var rd = await cmd.ExecuteReaderAsync(ct);
+            var rows = new List<object>();
+            while (await rd.ReadAsync(ct)) rows.Add(new { id=rd.GetGuid(0), version=rd.GetString(1), sha256=rd.GetString(2), size=rd.GetInt64(3), published=rd.GetBoolean(4), createdAt=rd.GetDateTime(5) });
+            return Results.Ok(rows);
+        });
+
         app.MapPost("/v1/admin/builds", async (HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
         {
             var admin = await AuthenticateAdminAsync(request, db, ct);
