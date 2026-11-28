@@ -10,6 +10,7 @@ services:
       - ../database/001_initial_schema.sql:/docker-entrypoint-initdb.d/001_initial_schema.sql:ro
       - ../database/002_admin_and_content.sql:/docker-entrypoint-initdb.d/002_admin_and_content.sql:ro
       - ../database/003_device_bans.sql:/docker-entrypoint-initdb.d/003_device_bans.sql:ro
+      - ../database/004_device_signal_hashes.sql:/docker-entrypoint-initdb.d/004_device_signal_hashes.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U acivllas -d acivllas"]
       interval: 5s
