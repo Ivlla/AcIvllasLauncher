@@ -50,7 +50,9 @@ public sealed class ManagedModsSynchronizer(LauncherApiClient apiClient)
                 if (expandedSize > 8L * 1024 * 1024 * 1024)
                     throw new InvalidDataException("The expanded build exceeds 8 GiB.");
 
-                if (relative.StartsWith("mods/", StringComparison.OrdinalIgnoreCase) ||
+                if (relative.Equals("mods", StringComparison.OrdinalIgnoreCase) ||
+                    relative.StartsWith("mods/", StringComparison.OrdinalIgnoreCase) ||
+                    relative.Equals(".acivllas", StringComparison.OrdinalIgnoreCase) ||
                     relative.StartsWith(".acivllas/", StringComparison.OrdinalIgnoreCase))
                     continue;
 
