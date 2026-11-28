@@ -16,6 +16,7 @@ public sealed class ForgeProfileLauncher
 
         var game = Path.GetFullPath(gameDirectory);
         var java = Path.GetFullPath(javaExecutable);
+        JavaRuntimeValidator.EnsureJava17OrNewer(java);
         if (!File.Exists(java)) throw new FileNotFoundException("Java не найдена.", java);
         var profilePath = FindForgeProfile(game);
         using var forgeDocument = JsonDocument.Parse(File.ReadAllText(profilePath));
