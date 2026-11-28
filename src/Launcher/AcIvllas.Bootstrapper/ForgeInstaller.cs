@@ -10,6 +10,7 @@ public sealed class ForgeInstaller
     {
         var java = Path.GetFullPath(javaExecutable);
         var installer = Path.GetFullPath(installerJar);
+        JavaRuntimeValidator.EnsureJava17OrNewer(java);
         if (!File.Exists(java) || !string.Equals(Path.GetFileName(java), "java.exe", StringComparison.OrdinalIgnoreCase))
             throw new FileNotFoundException("Укажите существующий java.exe.", java);
         if (!File.Exists(installer))
