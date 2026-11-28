@@ -160,12 +160,15 @@ public partial class MainWindow : Window
     {
         try
         {
+            var reported = new HashSet<string>(StringComparer.Ordinal);
             await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
             while (!cancellationToken.IsCancellationRequested && !process.HasExited)
             {
                 var findings = ProcessInjectionScanner.Scan(process);
                 foreach (var finding in findings)
                 {
+                    var key = finding.Code + "|" + finding.ModulePath;
+                    if (!reported.Add(key)) continue;
                     try
                     {
                         await _apiClient.ReportSecurityEventAsync(_accessToken ?? string.Empty, finding.Code,
