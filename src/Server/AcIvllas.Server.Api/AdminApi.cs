@@ -341,7 +341,7 @@ public static class AdminApi
 
         app.MapPost("/v1/security/events", async Task<IResult> (SecurityEventRequest body, HttpRequest request, Database db, CancellationToken ct) =>
         {
-            var account = await AuthenticatePlayerAsync(request, db, ct);
+            var account = await AuthenticatePlayerAsync(request, db, ct, requireDevice: true);
             if (account is null) return Results.Unauthorized();
             if (string.IsNullOrWhiteSpace(body.EventType) || body.EventType.Length > 80 ||
                 !System.Text.RegularExpressions.Regex.IsMatch(body.EventType, "^[a-z0-9_]+$"))
@@ -369,7 +369,7 @@ public static class AdminApi
 
         app.MapGet("/v1/client/content", async Task<IResult> (HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
         {
-            var account = await AuthenticatePlayerAsync(request, db, ct);
+            var account = await AuthenticatePlayerAsync(request, db, ct, requireDevice: true);
             if (account is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
             await using var cmd = new NpgsqlCommand("""
@@ -388,7 +388,7 @@ public static class AdminApi
 
         app.MapGet("/v1/client/build/latest/download", async Task<IResult> (HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
         {
-            if (await AuthenticatePlayerAsync(request, db, ct) is null) return Results.Unauthorized();
+            if (await AuthenticatePlayerAsync(request, db, ct, requireDevice: true) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
             await using var cmd = new NpgsqlCommand("SELECT storage_name,file_name FROM game_builds WHERE is_published ORDER BY created_at DESC LIMIT 1", c);
             await using var rd = await cmd.ExecuteReaderAsync(ct);
@@ -400,7 +400,7 @@ public static class AdminApi
 
         app.MapGet("/v1/client/mods/{modId:guid}/download", async Task<IResult> (Guid modId, HttpRequest request, Database db, IConfiguration config, CancellationToken ct) =>
         {
-            if (await AuthenticatePlayerAsync(request, db, ct) is null) return Results.Unauthorized();
+            if (await AuthenticatePlayerAsync(request, db, ct, requireDevice: true) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
             await using var cmd = new NpgsqlCommand("SELECT storage_name,file_name FROM managed_mods WHERE id=@id AND is_enabled", c);
             cmd.Parameters.AddWithValue("id",modId);
@@ -422,7 +422,7 @@ public static class AdminApi
         return (await cmd.ExecuteScalarAsync(ct) as bool?) == true ? account : null;
     }
 
-    private static async Task<Guid?> AuthenticatePlayerAsync(HttpRequest request, Database db, CancellationToken ct)
+    private static async Task<Guid?> AuthenticatePlayerAsync(HttpRequest request, Database db, CancellationToken ct, bool requireDevice = false)
     {
         var header=request.Headers.Authorization.ToString();
         if(!header.StartsWith("Bearer ",StringComparison.OrdinalIgnoreCase)) return null;
@@ -437,8 +437,10 @@ public static class AdminApi
               AND (b.expires_at IS NULL OR b.expires_at>now()))
             AND (s.device_fingerprint_hash IS NULL OR NOT EXISTS(
               SELECT 1 FROM device_bans db WHERE db.fingerprint_hash=s.device_fingerprint_hash AND db.revoked_at IS NULL))
+            AND (@requireDevice=FALSE OR s.device_fingerprint_hash IS NOT NULL)
             """,c);
         cmd.Parameters.AddWithValue("hash",hash);
+        cmd.Parameters.AddWithValue("requireDevice", requireDevice);
         var result=await cmd.ExecuteScalarAsync(ct);
         return result is Guid id ? id : null;
     }
