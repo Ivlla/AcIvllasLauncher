@@ -116,7 +116,7 @@ public static class AdminApi
             var form = await request.ReadFormAsync(ct);
             var file = form.Files.GetFile("file");
             var version = (form["version"].ToString() ?? "").Trim();
-            if (file is null || file.Length == 0 || file.Length > 2L * 1024 * 1024 * 1024) return Results.BadRequest(new { error = "Build archive must be between 1 byte and 2 GiB." });
+            if (file is null || file.Length == 0 || file.Length > 512L * 1024 * 1024) return Results.BadRequest(new { error = "Build archive must be between 1 byte and 512 MiB." });
             if (!System.Text.RegularExpressions.Regex.IsMatch(version, "^[a-zA-Z0-9._-]{1,80}$")) return Results.BadRequest(new { error = "Invalid version." });
             if (!file.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return Results.BadRequest(new { error = "Only ZIP build archives are accepted." });
             var root = GetContentRoot(config);
@@ -147,6 +147,9 @@ public static class AdminApi
             if (await AuthenticateAdminAsync(request, db, ct) is null) return Results.Unauthorized();
             await using var c = await db.OpenConnectionAsync(ct);
             await using var tx = await c.BeginTransactionAsync(ct);
+            await using var exists = new NpgsqlCommand("SELECT 1 FROM game_builds WHERE id=@id", c, tx);
+            exists.Parameters.AddWithValue("id", buildId);
+            if (await exists.ExecuteScalarAsync(ct) is null) return Results.NotFound();
             await using var cmd = new NpgsqlCommand("UPDATE game_builds SET is_published=(id=@id)", c, tx);
             cmd.Parameters.AddWithValue("id", buildId);
             await cmd.ExecuteNonQueryAsync(ct);
