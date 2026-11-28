@@ -18,9 +18,10 @@
                         <TextBox x:Name="UsernameTextBox" Padding="9" Margin="0,0,0,10"/>
                         <TextBlock Text="Пароль" Margin="0,0,0,5"/>
                         <PasswordBox x:Name="PasswordInput" Padding="9" Margin="0,0,0,12"/>
-                        <CheckBox x:Name="DeviceFingerprintConsentCheckBox" Margin="0,0,0,12" Foreground="#D1D5DB"
-                                  Content="Согласен на создание хэша MachineGuid и серийного номера системного тома для аппаратных банов. Исходные значения не отправляются."
-                                  TextWrapping="Wrap"/>
+                        <CheckBox x:Name="DeviceFingerprintConsentCheckBox" Margin="0,0,0,12" Foreground="#D1D5DB">
+                            <TextBlock Text="Согласен на создание хэша MachineGuid и серийного номера системного тома для аппаратных банов. Исходные значения не отправляются."
+                                       TextWrapping="Wrap"/>
+                        </CheckBox>
                         <Button x:Name="LoginButton" Content="Войти" Height="38" Background="#2563EB"
                                 Foreground="White" BorderThickness="0" Click="LoginButton_Click"/>
                     </StackPanel>
