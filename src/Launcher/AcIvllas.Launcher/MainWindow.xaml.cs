@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using Microsoft.Win32;
 using System.Windows;
 using AcIvllas.Bootstrapper;
 using AcIvllas.Launcher.Core;
@@ -13,7 +14,7 @@ public partial class MainWindow : Window
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly LauncherApiClient _apiClient;
     private readonly ObservableCollection<OptionalModEntry> _optionalMods = [];
-    private readonly ForgeInstaller _forgeInstaller;
+    private readonly ForgeInstaller _forgeInstaller = new();
     private readonly ForgeProfileLauncher _gameLauncher = new();
     private string? _accessToken;
 
@@ -21,7 +22,6 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _apiClient = new LauncherApiClient(_httpClient);
-        _forgeInstaller = new ForgeInstaller(_httpClient);
         OptionalModsList.ItemsSource = _optionalMods;
 
         GameDirectoryTextBox.Text = Path.Combine(
@@ -85,22 +85,49 @@ public partial class MainWindow : Window
         if (!EnsureAuthenticated()) return;
         if (!TryGetGameSettings(out var java, out var gameDirectory)) return;
 
+        var dialog = new OpenFileDialog
+        {
+            Title = "Выбери официальный установщик Forge для Minecraft 1.20.1",
+            Filter = "Forge installer (*.jar)|*.jar",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
         SetBusy(true);
-        var progress = new Progress<string>(message => SetStatus(message, false));
         try
         {
-            await _forgeInstaller.InstallForge1201Async(java, gameDirectory, progress);
+            SetStatus("Открой установщик Forge и выбери Install client. В качестве папки игры укажи: " + gameDirectory, false);
+            using var process = _forgeInstaller.StartOfficialInstaller(java, dialog.FileName);
+            await process.WaitForExitAsync();
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException($"Установщик Forge завершился с кодом {process.ExitCode}.");
+
+            var versionsDirectory = Path.Combine(gameDirectory, "versions");
+            var installed = Directory.Exists(versionsDirectory)
+                && Directory.GetDirectories(versionsDirectory, "1.20.1-forge-*").Length > 0;
             LoadOptionalMods();
-            SetStatus("Forge 1.20.1 успешно установлен. Можно запускать игру.", false);
+            SetStatus(installed
+                ? "Профиль Forge 1.20.1 найден. Можно запускать игру."
+                : "Установщик закрылся, но профиль Forge не найден. Проверь, что выбрал Install client и правильную папку игры.", !installed);
         }
         catch (Exception ex)
         {
-            SetStatus("Не удалось установить Forge: " + ex.Message, true);
+            SetStatus("Не удалось запустить/завершить установщик Forge: " + ex.Message, true);
         }
         finally
         {
             SetBusy(false);
         }
+    }
+
+    private void DownloadForgeButton_Click(object sender, RoutedEventArgs e)
+    {
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = "https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html",
+            UseShellExecute = true
+        });
     }
 
     private void LaunchButton_Click(object sender, RoutedEventArgs e)
@@ -213,6 +240,7 @@ public partial class MainWindow : Window
     private void SetBusy(bool busy)
     {
         InstallForgeButton.IsEnabled = !busy;
+        DownloadForgeButton.IsEnabled = !busy;
         LaunchButton.IsEnabled = !busy;
         OpenModsFolderButton.IsEnabled = !busy;
         RefreshModsButton.IsEnabled = !busy;
