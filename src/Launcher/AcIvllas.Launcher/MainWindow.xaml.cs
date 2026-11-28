@@ -102,7 +102,6 @@ public partial class MainWindow : Window
             var versionsDirectory = Path.Combine(gameDirectory, "versions");
             var installed = Directory.Exists(versionsDirectory)
                 && Directory.GetDirectories(versionsDirectory, "1.20.1-forge-*").Length > 0;
-            LoadOptionalMods();
             SetStatus(installed
                 ? "Профиль Forge 1.20.1 найден. Можно запускать игру."
                 : "Установщик закрылся, но профиль Forge не найден. Проверь, что выбрал Install client и правильную папку игры.", !installed);
