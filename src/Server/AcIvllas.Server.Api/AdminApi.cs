@@ -314,7 +314,7 @@ public static class AdminApi
                 await using var log = new NpgsqlCommand("INSERT INTO security_events(id,account_id,event_type,severity,details) VALUES(@id,@account,'hardware_ban_attempt','critical',jsonb_build_object('fingerprintHash',@hash))", c);
                 log.Parameters.AddWithValue("id", Guid.NewGuid()); log.Parameters.AddWithValue("account", account.Value); log.Parameters.AddWithValue("hash", fingerprint);
                 await log.ExecuteNonQueryAsync(ct);
-                return Results.Problem("This device is blocked from the server.", statusCode: 403);
+                return Results.Json(new { code = "device_banned", message = "This device is blocked from the server." }, statusCode: 403);
             }
             await using var upsert = new NpgsqlCommand("""
                 INSERT INTO device_fingerprints(id,account_id,fingerprint_hash,signal_count)
