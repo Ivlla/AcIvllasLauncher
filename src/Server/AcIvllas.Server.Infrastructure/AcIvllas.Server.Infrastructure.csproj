@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>AcIvllas.Server.Infrastructure</AssemblyName><RootNamespace>AcIvllas.Server.Infrastructure</RootNamespace></PropertyGroup>
+  <ItemGroup><PackageReference Include="Npgsql" Version="10.0.0" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../AcIvllas.Server.Core/AcIvllas.Server.Core.csproj" /></ItemGroup>
+</Project>

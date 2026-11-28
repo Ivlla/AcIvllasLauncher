@@ -1,0 +1,78 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcIvllas.Protocol", "src\Shared\AcIvllas.Protocol\AcIvllas.Protocol.csproj", "{0D0A1B01-0001-4B01-9000-000000000001}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcIvllas.Server.Core", "src\Server\AcIvllas.Server.Core\AcIvllas.Server.Core.csproj", "{0D0A1B01-0001-4B01-9000-000000000002}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcIvllas.Server.Infrastructure", "src\Server\AcIvllas.Server.Infrastructure\AcIvllas.Server.Infrastructure.csproj", "{0D0A1B01-0001-4B01-9000-000000000003}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcIvllas.Server.Api", "src\Server\AcIvllas.Server.Api\AcIvllas.Server.Api.csproj", "{0D0A1B01-0001-4B01-9000-000000000004}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcIvllas.Security.Core", "src\Security\AcIvllas.Security.Core\AcIvllas.Security.Core.csproj", "{0D0A1B01-0001-4B01-9000-000000000005}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcIvllas.Security.Integrity", "src\Security\AcIvllas.Security.Integrity\AcIvllas.Security.Integrity.csproj", "{0D0A1B01-0001-4B01-9000-000000000006}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcIvllas.Security.Processes", "src\Security\AcIvllas.Security.Processes\AcIvllas.Security.Processes.csproj", "{0D0A1B01-0001-4B01-9000-000000000007}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcIvllas.Launcher.Core", "src\Launcher\AcIvllas.Launcher.Core\AcIvllas.Launcher.Core.csproj", "{0D0A1B01-0001-4B01-9000-000000000008}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcIvllas.Bootstrapper", "src\Launcher\AcIvllas.Bootstrapper\AcIvllas.Bootstrapper.csproj", "{0D0A1B01-0001-4B01-9000-000000000009}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcIvllas.Launcher", "src\Launcher\AcIvllas.Launcher\AcIvllas.Launcher.csproj", "{0D0A1B01-0001-4B01-9000-000000000010}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AcIvllas.AccountTool", "src\Server\AcIvllas.AccountTool\AcIvllas.AccountTool.csproj", "{0D0A1B01-0001-4B01-9000-000000000011}"
+EndProject
+Global
+ GlobalSection(SolutionConfigurationPlatforms) = preSolution
+  Debug|Any CPU = Debug|Any CPU
+  Release|Any CPU = Release|Any CPU
+ EndGlobalSection
+ GlobalSection(ProjectConfigurationPlatforms) = postSolution
+  {0D0A1B01-0001-4B01-9000-000000000001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000001}.Release|Any CPU.Build.0 = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000002}.Release|Any CPU.Build.0 = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000003}.Release|Any CPU.Build.0 = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000004}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000004}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000004}.Release|Any CPU.Build.0 = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000005}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000005}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000005}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000005}.Release|Any CPU.Build.0 = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000006}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000006}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000006}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000006}.Release|Any CPU.Build.0 = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000007}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000007}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000007}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000007}.Release|Any CPU.Build.0 = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000008}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000008}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000008}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000008}.Release|Any CPU.Build.0 = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000009}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000009}.Debug|Any CPU.Build.0 = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000009}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000009}.Release|Any CPU.Build.0 = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000010}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000010}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000010}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000010}.Release|Any CPU.Build.0 = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000011}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000011}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000011}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {0D0A1B01-0001-4B01-9000-000000000011}.Release|Any CPU.Build.0 = Release|Any CPU
+ EndGlobalSection
+EndGlobal

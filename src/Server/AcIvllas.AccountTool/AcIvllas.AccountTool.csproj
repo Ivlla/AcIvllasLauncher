@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>AcIvllas.AccountTool</AssemblyName><RootNamespace>AcIvllas.AccountTool</RootNamespace></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AcIvllas.Server.Core/AcIvllas.Server.Core.csproj" />
+    <ProjectReference Include="../AcIvllas.Server.Infrastructure/AcIvllas.Server.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>
