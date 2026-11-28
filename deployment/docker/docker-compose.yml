@@ -8,6 +8,7 @@ services:
     volumes:
       - acivllas_pg:/var/lib/postgresql/data
       - ../database/001_initial_schema.sql:/docker-entrypoint-initdb.d/001_initial_schema.sql:ro
+      - ../database/002_admin_and_content.sql:/docker-entrypoint-initdb.d/002_admin_and_content.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U acivllas -d acivllas"]
       interval: 5s
