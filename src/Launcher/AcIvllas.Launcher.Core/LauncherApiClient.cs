@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using AcIvllas.Protocol;
@@ -8,28 +9,75 @@ public sealed class LauncherApiClient(HttpClient httpClient)
 {
     public async Task<LoginResponse> LoginAsync(Uri baseAddress, string username, string password, CancellationToken ct = default)
     {
+        ValidateBaseAddress(baseAddress);
         httpClient.BaseAddress = baseAddress;
         using var response = await httpClient.PostAsJsonAsync("v1/auth/login", new LoginRequest(username, password), ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<LoginResponse>(cancellationToken: ct)
             ?? throw new InvalidOperationException("Empty login response.");
     }
 
     public async Task<ChallengeResponse> RequestChallengeAsync(string accessToken, ChallengeRequest request, CancellationToken ct = default)
     {
-        httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        using var response = await httpClient.PostAsJsonAsync("v1/security/challenge", request, ct);
-        response.EnsureSuccessStatusCode();
+        using var message = CreateAuthorizedRequest(HttpMethod.Post, "v1/security/challenge", accessToken);
+        message.Content = JsonContent.Create(request);
+        using var response = await httpClient.SendAsync(message, ct);
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ChallengeResponse>(cancellationToken: ct)
             ?? throw new InvalidOperationException("Empty challenge response.");
     }
 
     public async Task<ProofResponse> SubmitProofAsync(string accessToken, ProofRequest request, CancellationToken ct = default)
     {
-        httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        using var response = await httpClient.PostAsJsonAsync("v1/security/proof", request, ct);
-        response.EnsureSuccessStatusCode();
+        using var message = CreateAuthorizedRequest(HttpMethod.Post, "v1/security/proof", accessToken);
+        message.Content = JsonContent.Create(request);
+        using var response = await httpClient.SendAsync(message, ct);
+        await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ProofResponse>(cancellationToken: ct)
             ?? throw new InvalidOperationException("Empty proof response.");
+    }
+
+    private HttpRequestMessage CreateAuthorizedRequest(HttpMethod method, string path, string accessToken)
+    {
+        if (string.IsNullOrWhiteSpace(accessToken))
+            throw new ArgumentException("Access token is required.", nameof(accessToken));
+
+        var message = new HttpRequestMessage(method, path);
+        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return message;
+    }
+
+    private static void ValidateBaseAddress(Uri baseAddress)
+    {
+        ArgumentNullException.ThrowIfNull(baseAddress);
+        if (!baseAddress.IsAbsoluteUri)
+            throw new ArgumentException("API address must be an absolute URL.", nameof(baseAddress));
+
+        var isLoopbackHttp = baseAddress.Scheme == Uri.UriSchemeHttp && IPAddress.TryParse(baseAddress.Host, out var address)
+            && IPAddress.IsLoopback(address);
+        var isLocalhostHttp = baseAddress.Scheme == Uri.UriSchemeHttp
+            && string.Equals(baseAddress.Host, "localhost", StringComparison.OrdinalIgnoreCase);
+
+        if (baseAddress.Scheme != Uri.UriSchemeHttps && !isLoopbackHttp && !isLocalhostHttp)
+            throw new ArgumentException("Use HTTPS for remote API addresses. HTTP is allowed only for localhost.", nameof(baseAddress));
+    }
+
+    private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.IsSuccessStatusCode)
+            return;
+
+        var message = response.StatusCode switch
+        {
+            HttpStatusCode.Unauthorized => "Invalid username or password.",
+            HttpStatusCode.TooManyRequests => "Too many login attempts. Please wait and try again.",
+            _ => $"API request failed: {(int)response.StatusCode} {response.ReasonPhrase}."
+        };
+
+        var apiError = await response.Content.ReadFromJsonAsync<ApiError>(cancellationToken: ct);
+        if (!string.IsNullOrWhiteSpace(apiError?.Message))
+            message = apiError.Message;
+
+        throw new HttpRequestException(message, null, response.StatusCode);
     }
 }
