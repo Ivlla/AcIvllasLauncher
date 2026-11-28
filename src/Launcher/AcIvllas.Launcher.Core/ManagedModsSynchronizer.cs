@@ -6,10 +6,84 @@ namespace AcIvllas.Launcher.Core;
 
 public sealed class ManagedModsSynchronizer(LauncherApiClient apiClient)
 {
+    private async Task SyncBuildAsync(string accessToken, string gameDirectory, ManagedBuildManifest build,
+        CancellationToken cancellationToken)
+    {
+        if (build.Size is <= 0 or > 512L * 1024 * 1024 ||
+            !System.Text.RegularExpressions.Regex.IsMatch(build.Sha256, "^[a-fA-F0-9]{64}$"))
+            throw new InvalidDataException("The server build manifest contains invalid metadata.");
+
+        var gameRoot = Path.GetFullPath(gameDirectory);
+        var stateDirectory = Path.Combine(gameRoot, ".acivllas");
+        var markerPath = Path.Combine(stateDirectory, "build.json");
+        if (File.Exists(markerPath))
+        {
+            try
+            {
+                using var marker = JsonDocument.Parse(await File.ReadAllTextAsync(markerPath, cancellationToken));
+                if (marker.RootElement.TryGetProperty("sha256", out var hash) &&
+                    string.Equals(hash.GetString(), build.Sha256, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+            catch (JsonException) { }
+        }
+
+        var archivePath = Path.Combine(stateDirectory, "downloads", build.Id.ToString("N") + ".zip");
+        await apiClient.DownloadVerifiedFileAsync(accessToken, build.DownloadUrl, archivePath,
+            build.Sha256, build.Size, cancellationToken);
+
+        var rootPrefix = gameRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        using (var archive = ZipFile.OpenRead(archivePath))
+        {
+            if (archive.Entries.Count is 0 or > 100000)
+                throw new InvalidDataException("The published build has an invalid number of entries.");
+            long expandedSize = 0;
+            foreach (var entry in archive.Entries)
+            {
+                var relative = entry.FullName.Replace('\\', '/');
+                if (relative.StartsWith('/') || relative.Contains(':') ||
+                    relative.Split('/').Any(part => part == ".."))
+                    throw new InvalidDataException("The published build contains an unsafe path.");
+                var unixType = (entry.ExternalAttributes >> 16) & 0xF000;
+                if (unixType == 0xA000)
+                    throw new InvalidDataException("The published build contains a symbolic link.");
+                expandedSize = checked(expandedSize + entry.Length);
+                if (expandedSize > 8L * 1024 * 1024 * 1024)
+                    throw new InvalidDataException("The expanded build exceeds 8 GiB.");
+
+                if (relative.StartsWith("mods/", StringComparison.OrdinalIgnoreCase) ||
+                    relative.StartsWith(".acivllas/", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var destination = Path.GetFullPath(Path.Combine(gameRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+                if (!destination.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("The published build attempts to write outside the game directory.");
+                if (relative.EndsWith('/'))
+                {
+                    Directory.CreateDirectory(destination);
+                    continue;
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                await using var input = entry.Open();
+                await using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                await input.CopyToAsync(output, cancellationToken);
+            }
+        }
+
+        Directory.CreateDirectory(stateDirectory);
+        await File.WriteAllTextAsync(markerPath, JsonSerializer.Serialize(new
+        {
+            build.Id, build.Version, build.Sha256, InstalledAt = DateTimeOffset.UtcNow
+        }), cancellationToken);
+        File.Delete(archivePath);
+    }
+
     public async Task SyncAsync(string accessToken, string gameDirectory, IEnumerable<Guid> selectedOptionalIds,
         CancellationToken cancellationToken = default)
     {
         var manifest = await apiClient.GetContentManifestAsync(accessToken, cancellationToken);
+        await SyncBuildAsync(accessToken, gameDirectory, manifest.Build, cancellationToken);
         var selected = selectedOptionalIds.ToHashSet();
         var approved = manifest.Mods
             .Where(mod => mod.Kind == "required" || (mod.Kind == "optional" && selected.Contains(mod.Id)))
