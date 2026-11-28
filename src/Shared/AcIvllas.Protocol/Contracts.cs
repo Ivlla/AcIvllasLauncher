@@ -9,3 +9,7 @@ public sealed record ProofResponse(bool Accepted, string Status, DateTimeOffset 
 public sealed record ApiError(string Code, string Message);
 
 public sealed record DeviceRegistrationResponse(bool Allowed, int LinkedAccounts, bool SharedDevice);
+
+public sealed record ClientContentManifest(ManagedBuildManifest Build, IReadOnlyList<ManagedModManifest> Mods);
+public sealed record ManagedBuildManifest(Guid Id, string Version, string Sha256, long Size, string DownloadUrl);
+public sealed record ManagedModManifest(Guid Id, string Name, string Version, string Sha256, long Size, string Kind, string FileName, string DownloadUrl);
