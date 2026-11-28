@@ -480,7 +480,8 @@ public sealed class ForgeProfileLauncher
             .Where(File.Exists)
             .Where(path => path.Contains(minecraftVersion, StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderByDescending(path => Path.GetFileName(path).StartsWith("forge-", StringComparison.OrdinalIgnoreCase))
+            // Prefer the SRG-mapped Minecraft client: Forge ignore lists may exclude forge- prefixed JARs.
+            .OrderByDescending(path => Path.GetFileName(path).StartsWith("client-", StringComparison.OrdinalIgnoreCase))
             .ThenByDescending(File.GetLastWriteTimeUtc)
             .FirstOrDefault();
 
