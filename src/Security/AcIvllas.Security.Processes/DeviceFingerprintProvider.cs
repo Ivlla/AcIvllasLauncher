@@ -7,16 +7,16 @@ namespace AcIvllas.Security.Processes;
 
 public sealed record DeviceFingerprint(string Hash, int SignalCount);
 
-public static class DeviceFingerprintProvider
+public static partial class DeviceFingerprintProvider
 {
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool GetVolumeInformation(
-        string rootPathName, System.Text.StringBuilder? volumeNameBuffer, int volumeNameSize,
+    [LibraryImport("kernel32.dll", EntryPoint = "GetVolumeInformationW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    private static partial bool GetVolumeInformation(
+        string rootPathName, IntPtr volumeNameBuffer, int volumeNameSize,
         out uint volumeSerialNumber, out uint maximumComponentLength, out uint fileSystemFlags,
-        System.Text.StringBuilder? fileSystemNameBuffer, int fileSystemNameSize);
+        IntPtr fileSystemNameBuffer, int fileSystemNameSize);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern uint GetSystemFirmwareTable(uint providerSignature, uint firmwareTableId, IntPtr firmwareTableBuffer, uint bufferSize);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial uint GetSystemFirmwareTable(uint providerSignature, uint firmwareTableId, IntPtr firmwareTableBuffer, uint bufferSize);
 
     public static DeviceFingerprint Create()
     {
@@ -30,7 +30,7 @@ public static class DeviceFingerprintProvider
 
         var systemRoot = Path.GetPathRoot(Environment.SystemDirectory);
         if (string.IsNullOrWhiteSpace(systemRoot) ||
-            !GetVolumeInformation(systemRoot, null, 0, out var volumeSerial, out _, out _, null, 0))
+            !GetVolumeInformation(systemRoot, IntPtr.Zero, 0, out var volumeSerial, out _, out _, IntPtr.Zero, 0))
             throw new InvalidOperationException("System volume identifier is unavailable.");
 
         var firmwareUuid = TryReadSmbiosSystemUuid();
