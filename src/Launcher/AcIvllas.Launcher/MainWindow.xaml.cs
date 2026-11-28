@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -13,7 +12,6 @@ public partial class MainWindow : Window
 {
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly LauncherApiClient _apiClient;
-    private readonly ObservableCollection<OptionalModEntry> _optionalMods = [];
     private readonly ForgeInstaller _forgeInstaller = new();
     private readonly ForgeProfileLauncher _gameLauncher = new();
     private string? _accessToken;
@@ -22,7 +20,6 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _apiClient = new LauncherApiClient(_httpClient);
-        OptionalModsList.ItemsSource = _optionalMods;
 
         GameDirectoryTextBox.Text = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
@@ -55,7 +52,6 @@ public partial class MainWindow : Window
             GamePanel.Visibility = Visibility.Visible;
             if (string.IsNullOrWhiteSpace(PlayerNameTextBox.Text)) PlayerNameTextBox.Text = username;
             LoginButton.Content = "Вход выполнен";
-            LoadOptionalMods();
             SetStatus($"Авторизация успешна. Сессия действует до {login.ExpiresAt.LocalDateTime:g}.", false);
         }
         catch (HttpRequestException ex)
@@ -139,8 +135,6 @@ public partial class MainWindow : Window
         SetBusy(true);
         try
         {
-            var modsManager = new OptionalModsManager(gameDirectory);
-            modsManager.Apply(_optionalMods);
             var process = _gameLauncher.Start(java, gameDirectory, playerName);
             process.EnableRaisingEvents = true;
             process.Exited += (_, _) => Dispatcher.Invoke(() =>
@@ -155,38 +149,6 @@ public partial class MainWindow : Window
         {
             SetBusy(false);
             SetStatus("Не удалось запустить Minecraft: " + ex.Message, true);
-        }
-    }
-
-    private void RefreshModsButton_Click(object sender, RoutedEventArgs e) => LoadOptionalMods();
-
-    private void OpenModsFolderButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (!TryGetGameDirectory(out var gameDirectory)) return;
-        try
-        {
-            var folder = new OptionalModsManager(gameDirectory).GetSourceDirectory();
-            Process.Start(new ProcessStartInfo { FileName = "explorer.exe", ArgumentList = { folder }, UseShellExecute = true });
-            LoadOptionalMods();
-        }
-        catch (Exception ex)
-        {
-            SetStatus("Не удалось открыть папку модов: " + ex.Message, true);
-        }
-    }
-
-    private void LoadOptionalMods()
-    {
-        if (!TryGetGameDirectory(out var gameDirectory, showError: false)) return;
-        try
-        {
-            var manager = new OptionalModsManager(gameDirectory);
-            _optionalMods.Clear();
-            foreach (var mod in manager.Load()) _optionalMods.Add(mod);
-        }
-        catch (Exception ex)
-        {
-            SetStatus("Не удалось прочитать список модов: " + ex.Message, true);
         }
     }
 
@@ -242,8 +204,6 @@ public partial class MainWindow : Window
         InstallForgeButton.IsEnabled = !busy;
         DownloadForgeButton.IsEnabled = !busy;
         LaunchButton.IsEnabled = !busy;
-        OpenModsFolderButton.IsEnabled = !busy;
-        RefreshModsButton.IsEnabled = !busy;
         LoginButton.IsEnabled = !busy;
     }
 
