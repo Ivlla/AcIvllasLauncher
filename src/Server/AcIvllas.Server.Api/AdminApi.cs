@@ -288,7 +288,7 @@ public static class AdminApi
                 ON CONFLICT(fingerprint_hash) DO UPDATE SET
                     reason=EXCLUDED.reason, actor_account_id=EXCLUDED.actor_account_id, created_at=now(), revoked_at=NULL,
                     machine_guid_hash=EXCLUDED.machine_guid_hash, volume_serial_hash=EXCLUDED.volume_serial_hash,
-                    smbios_uuid_hash=COALESCE(EXCLUDED.smbios_uuid_hash,device_fingerprints.smbios_uuid_hash)
+                    smbios_uuid_hash=COALESCE(EXCLUDED.smbios_uuid_hash,device_bans.smbios_uuid_hash)
                 """, c);
             cmd.Parameters.AddWithValue("hash", fingerprint);
             cmd.Parameters.AddWithValue("reason", reason);
@@ -420,7 +420,7 @@ public static class AdminApi
                 SELECT id,version,sha256,file_size FROM game_builds WHERE is_published ORDER BY created_at DESC LIMIT 1
                 """, c);
             await using var rd = await cmd.ExecuteReaderAsync(ct);
-            if (!await rd.ReadAsync(ct)) return Results.NotFound(new { error="No published build." });
+            if (!await rd.ReadAsync(ct)) return Results.Json(new { code = "no_build", message = "Администратор ещё не опубликовал сборку." }, statusCode: 404);
             var build = new { id=rd.GetGuid(0), version=rd.GetString(1), sha256=rd.GetString(2), size=rd.GetInt64(3), downloadUrl="/v1/client/build/latest/download" };
             await rd.CloseAsync();
             await using var modsCmd = new NpgsqlCommand("SELECT id,name,version,sha256,file_size,mod_kind,file_name,'/v1/client/mods/' || id::text || '/download' FROM managed_mods WHERE is_enabled ORDER BY mod_kind DESC,name", c);

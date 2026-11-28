@@ -32,62 +32,184 @@ public partial class MainWindow : Window
         GameDirectoryTextBox.Text = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
         JavaPathTextBox.Text = FindJavaExecutable();
+        LoadSettings();
+        Loaded += (_, _) => (string.IsNullOrWhiteSpace(UsernameTextBox.Text) ? UsernameTextBox : (FrameworkElement)PasswordInput).Focus();
+    }
+
+    private sealed record LauncherSettings(string? ApiAddress, string? Username, bool FingerprintConsent);
+
+    private static string GetSettingsPath() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "AcIvllasLauncher", "settings.json");
+
+    private void LoadSettings()
+    {
+        try
+        {
+            var path = GetSettingsPath();
+            if (!File.Exists(path)) return;
+            var settings = JsonSerializer.Deserialize<LauncherSettings>(File.ReadAllText(path));
+            if (settings is null) return;
+            if (!string.IsNullOrWhiteSpace(settings.ApiAddress)) ApiAddressTextBox.Text = settings.ApiAddress;
+            if (!string.IsNullOrWhiteSpace(settings.Username)) UsernameTextBox.Text = settings.Username;
+            DeviceFingerprintConsentCheckBox.IsChecked = settings.FingerprintConsent;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
+    }
+
+    private void SaveSettings(string apiAddress, string username)
+    {
+        try
+        {
+            var path = GetSettingsPath();
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // The password is never stored.
+            File.WriteAllText(path, JsonSerializer.Serialize(new LauncherSettings(
+                apiAddress, username, DeviceFingerprintConsentCheckBox.IsChecked == true)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private string GetPassword() =>
+        ShowPasswordCheckBox.IsChecked == true ? PasswordPlainTextBox.Text : PasswordInput.Password;
+
+    private void ClearPassword()
+    {
+        PasswordInput.Clear();
+        PasswordPlainTextBox.Clear();
+    }
+
+    private void ShowPasswordCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (PasswordInput is null || PasswordPlainTextBox is null) return; // fires during InitializeComponent
+        var show = ShowPasswordCheckBox.IsChecked == true;
+        if (show) PasswordPlainTextBox.Text = PasswordInput.Password;
+        else PasswordInput.Password = PasswordPlainTextBox.Text;
+        PasswordPlainTextBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        PasswordInput.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        (show ? (FrameworkElement)PasswordPlainTextBox : PasswordInput).Focus();
     }
 
     private async void LoginButton_Click(object sender, RoutedEventArgs e)
     {
         var username = UsernameTextBox.Text.Trim();
-        var password = PasswordInput.Password;
-        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+        var password = GetPassword();
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
         {
             SetStatus("Укажите логин и пароль.", true);
             return;
         }
-
-        if (!Uri.TryCreate(ApiAddressTextBox.Text.Trim(), UriKind.Absolute, out var apiAddress))
+        if (DeviceFingerprintConsentCheckBox.IsChecked != true)
         {
-            SetStatus("Укажите корректный адрес API.", true);
+            SetStatus("Для защиты от обхода банов подтвердите согласие на создание аппаратного отпечатка.", true);
             return;
         }
 
-        LoginButton.IsEnabled = false;
-        SetStatus("Выполняется вход...", false);
+        Uri apiAddress;
         try
         {
-            if (DeviceFingerprintConsentCheckBox.IsChecked != true)
-                throw new InvalidOperationException("Для защиты от обхода аппаратных банов необходимо подтвердить сбор хэша идентификаторов устройства.");
-            var login = await _apiClient.LoginAsync(apiAddress, username, password);
-            var fingerprint = DeviceFingerprintProvider.Create();
-            await _apiClient.RegisterDeviceAsync(login.AccessToken, fingerprint.Hash, fingerprint.MachineGuidHash, fingerprint.VolumeSerialHash, fingerprint.SmbiosUuidHash, fingerprint.SignalCount);
-            var contentManifest = await _apiClient.GetContentManifestAsync(login.AccessToken);
-            LoadOptionalMods(contentManifest.Mods);
-            _accessToken = login.AccessToken;
-            PasswordInput.Clear();
-            GamePanel.Visibility = Visibility.Visible;
-            if (string.IsNullOrWhiteSpace(PlayerNameTextBox.Text)) PlayerNameTextBox.Text = username;
-            LoginButton.Content = "Вход выполнен";
-            SetStatus($"Авторизация успешна. Сессия действует до {login.ExpiresAt.LocalDateTime:g}.", false);
+            apiAddress = LauncherApiClient.NormalizeBaseAddress(ApiAddressTextBox.Text);
         }
-        catch (HttpRequestException ex)
+        catch (ArgumentException ex)
         {
-            _accessToken = null;
             SetStatus(ex.Message, true);
+            return;
         }
-        catch (TaskCanceledException)
+
+        SetLoginBusy(true);
+        _accessToken = null;
+        try
+        {
+            SetStatus("Проверка логина и пароля...", false);
+            var login = await _apiClient.LoginAsync(apiAddress, username, password);
+
+            SetStatus("Регистрация устройства...", false);
+            DeviceFingerprint fingerprint;
+            try
+            {
+                fingerprint = DeviceFingerprintProvider.Create();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException
+                                           or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                throw new InvalidOperationException("Не удалось создать отпечаток устройства: " + ex.Message, ex);
+            }
+            await _apiClient.RegisterDeviceAsync(login.AccessToken, fingerprint.Hash, fingerprint.MachineGuidHash,
+                fingerprint.VolumeSerialHash, fingerprint.SmbiosUuidHash, fingerprint.SignalCount);
+
+            SetStatus("Загрузка списка модов...", false);
+            var noBuild = false;
+            try
+            {
+                var contentManifest = await _apiClient.GetContentManifestAsync(login.AccessToken);
+                LoadOptionalMods(contentManifest.Mods);
+            }
+            catch (LauncherApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                // Login itself worked; the admin just has not published a build yet.
+                noBuild = true;
+                _optionalMods.Clear();
+            }
+
+            _accessToken = login.AccessToken;
+            SaveSettings(apiAddress.ToString(), username);
+            if (string.IsNullOrWhiteSpace(PlayerNameTextBox.Text)) PlayerNameTextBox.Text = username;
+            ShowLoggedIn(username);
+            SetStatus(noBuild
+                ? "Вход выполнен, но администратор ещё не опубликовал сборку. Запуск будет доступен позже."
+                : $"Вход выполнен. Сессия действует до {login.ExpiresAt.LocalDateTime:g}.", false, success: !noBuild, warning: noBuild);
+        }
+        catch (OperationCanceledException)
         {
             _accessToken = null;
-            SetStatus("Превышено время ожидания ответа API.", true);
+            SetStatus("Операция отменена.", true);
         }
         catch (Exception ex)
         {
             _accessToken = null;
-            SetStatus("Ошибка входа: " + ex.Message, true);
+            // LauncherApiException messages are already user-friendly.
+            SetStatus(ex is HttpRequestException or InvalidOperationException ? ex.Message : "Ошибка входа: " + ex.Message, true);
         }
         finally
         {
-            PasswordInput.Clear();
-            LoginButton.IsEnabled = true;
+            ClearPassword();
+            SetLoginBusy(false);
         }
+    }
+
+    private void LogoutButton_Click(object sender, RoutedEventArgs e) => Logout("Вы вышли из аккаунта.");
+
+    private void Logout(string message, bool isError = false)
+    {
+        _accessToken = null;
+        _monitorCancellation?.Cancel();
+        _optionalMods.Clear();
+        GamePanel.Visibility = Visibility.Collapsed;
+        UserChip.Visibility = Visibility.Collapsed;
+        LoginPanel.Visibility = Visibility.Visible;
+        ClearPassword();
+        SetBusy(false);
+        SetStatus(message, isError);
+        PasswordInput.Focus();
+    }
+
+    private void ShowLoggedIn(string username)
+    {
+        UserNameText.Text = username;
+        UserChip.Visibility = Visibility.Visible;
+        LoginPanel.Visibility = Visibility.Collapsed;
+        GamePanel.Visibility = Visibility.Visible;
+    }
+
+    private void SetLoginBusy(bool busy)
+    {
+        LoginButton.IsEnabled = !busy;
+        UsernameTextBox.IsEnabled = !busy;
+        ApiAddressTextBox.IsEnabled = !busy;
+        PasswordInput.IsEnabled = !busy;
+        PasswordPlainTextBox.IsEnabled = !busy;
+        LoginProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        LoginButton.Content = busy ? "Подождите..." : "Войти";
     }
 
     private async void InstallForgeButton_Click(object sender, RoutedEventArgs e)
@@ -163,6 +285,10 @@ public partial class MainWindow : Window
                 process.Dispose();
             });
             SetStatus("Minecraft запущен. Лаунчер можно свернуть.", false);
+        }
+        catch (LauncherApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            Logout("Сессия истекла или была отозвана. Войдите снова.", true);
         }
         catch (Exception ex)
         {
@@ -284,15 +410,20 @@ public partial class MainWindow : Window
         DownloadForgeButton.IsEnabled = !busy;
         LaunchButton.IsEnabled = !busy;
         OptionalModsList.IsEnabled = !busy;
-        LoginButton.IsEnabled = !busy;
+        LogoutButton.IsEnabled = !busy;
     }
 
-    private void SetStatus(string message, bool isError)
+    private void SetStatus(string message, bool isError, bool success = false, bool warning = false)
     {
         StatusTextBlock.Text = message;
-        StatusTextBlock.Foreground = isError
-            ? System.Windows.Media.Brushes.OrangeRed
-            : System.Windows.Media.Brushes.LightGray;
+        var key = isError ? "DangerBrush" : success ? "SuccessBrush" : warning ? null : "MutedBrush";
+        var brush = key is null
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFB, 0xBF, 0x24))
+            : (System.Windows.Media.Brush)FindResource(key);
+        StatusDot.Fill = brush;
+        StatusTextBlock.Foreground = isError || warning
+            ? brush
+            : (System.Windows.Media.Brush)FindResource("TextBrush");
     }
 
     private static string FindJavaExecutable()

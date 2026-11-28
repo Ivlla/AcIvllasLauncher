@@ -1,6 +1,9 @@
+
 services:
   postgres:
     image: postgres:17-alpine
+    ports:
+      - "5433:5432"
     environment:
       POSTGRES_DB: acivllas
       POSTGRES_USER: acivllas
@@ -17,5 +20,6 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+
 volumes:
   acivllas_pg:

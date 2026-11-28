@@ -22,3 +22,6 @@ artifacts/
 # IDE
 .idea/
 .vscode/
+
+publish-single/
+*.zip

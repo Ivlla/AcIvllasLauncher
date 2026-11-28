@@ -1,71 +1,143 @@
 <Window x:Class="AcIvllas.Launcher.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="AcIvllas Launcher" Height="820" Width="650"
-        MinHeight="730" MinWidth="580" WindowStartupLocation="CenterScreen"
-        Background="#111827" Foreground="#F9FAFB">
+        Title="AcIvllas Launcher" Height="800" Width="560"
+        MinHeight="620" MinWidth="500" WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
+        FontFamily="Segoe UI">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <Grid Margin="26">
-            <StackPanel>
-                <TextBlock Text="AcIvllas Launcher" FontSize="27" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                <TextBlock Text="Minecraft Forge 1.20.1" Foreground="#9CA3AF" Margin="0,0,0,22"/>
-                <Border Background="#1F2937" CornerRadius="10" Padding="18" Margin="0,0,0,16">
-                    <StackPanel>
-                        <TextBlock Text="Аккаунт сервера" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,14"/>
-                        <TextBlock Text="Адрес API" Margin="0,0,0,5"/>
-                        <TextBox x:Name="ApiAddressTextBox" Text="http://localhost:5000" Padding="9" Margin="0,0,0,10"/>
-                        <TextBlock Text="Логин" Margin="0,0,0,5"/>
-                        <TextBox x:Name="UsernameTextBox" Padding="9" Margin="0,0,0,10"/>
-                        <TextBlock Text="Пароль" Margin="0,0,0,5"/>
-                        <PasswordBox x:Name="PasswordInput" Padding="9" Margin="0,0,0,12"/>
-                        <CheckBox x:Name="DeviceFingerprintConsentCheckBox" Margin="0,0,0,12" Foreground="#D1D5DB">
-                            <TextBlock Text="Согласен на создание аппаратного отпечатка из MachineGuid, серийного номера системного тома и, если доступен, UUID SMBIOS. На сервер отправляются только SHA-256 хэши отдельных сигналов и их комбинации; исходные значения не отправляются."
-                                       TextWrapping="Wrap"/>
+        <StackPanel Margin="28,24,28,24">
+
+            <!-- Header -->
+            <Grid Margin="0,0,0,22">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="46" Height="46" CornerRadius="12">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#6366F1" Offset="0"/>
+                            <GradientStop Color="#A855F7" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <TextBlock Text="A" FontSize="24" FontWeight="Bold" Foreground="White"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="AcIvllas" FontSize="22" FontWeight="Bold"/>
+                    <TextBlock Text="Minecraft Forge 1.20.1" Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" x:Name="UserChip" Visibility="Collapsed"
+                            Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="UserNameText" VerticalAlignment="Center" Margin="0,0,10,0"
+                               Foreground="{StaticResource MutedBrush}"/>
+                    <Button x:Name="LogoutButton" Content="Выйти" Style="{StaticResource SecondaryButton}"
+                            Height="32" Padding="14,0" Click="LogoutButton_Click"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- Login card -->
+            <Border x:Name="LoginPanel" Background="{StaticResource CardBrush}" CornerRadius="16"
+                    BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="24">
+                <StackPanel>
+                    <TextBlock Text="Вход в аккаунт" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                    <TextBlock Text="Используйте логин, выданный администрацией сервера."
+                               Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,18"
+                               TextWrapping="Wrap"/>
+
+                    <TextBlock Text="Адрес API" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="ApiAddressTextBox" Text="http://localhost:5000" Margin="0,0,0,14"/>
+
+                    <TextBlock Text="Логин" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="UsernameTextBox" MaxLength="32" Margin="0,0,0,14"/>
+
+                    <TextBlock Text="Пароль" Style="{StaticResource FieldLabel}"/>
+                    <Grid Margin="0,0,0,8">
+                        <PasswordBox x:Name="PasswordInput" MaxLength="256"/>
+                        <TextBox x:Name="PasswordPlainTextBox" MaxLength="256" Visibility="Collapsed"/>
+                    </Grid>
+                    <CheckBox x:Name="ShowPasswordCheckBox" Content="Показать пароль" FontSize="12"
+                              Foreground="{StaticResource MutedBrush}" Margin="2,0,0,16"
+                              Checked="ShowPasswordCheckBox_Changed" Unchecked="ShowPasswordCheckBox_Changed"/>
+
+                    <Border Background="{StaticResource FieldBrush}" CornerRadius="10" Padding="12" Margin="0,0,0,18"
+                            BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1">
+                        <CheckBox x:Name="DeviceFingerprintConsentCheckBox" VerticalAlignment="Top">
+                            <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="6,0,0,0"
+                                       Text="Согласен на создание аппаратного отпечатка (MachineGuid, серийный номер системного тома и, если доступен, UUID SMBIOS). На сервер отправляются только SHA-256 хэши; исходные значения не покидают устройство."/>
                         </CheckBox>
-                        <Button x:Name="LoginButton" Content="Войти" Height="38" Background="#2563EB"
-                                Foreground="White" BorderThickness="0" Click="LoginButton_Click"/>
-                    </StackPanel>
-                </Border>
-                <Border x:Name="GamePanel" Background="#1F2937" CornerRadius="10" Padding="18"
-                        Visibility="Collapsed">
-                    <StackPanel>
-                        <TextBlock Text="Настройки игры" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
-                        <TextBlock Text="Ник в Minecraft" Margin="0,0,0,5"/>
-                        <TextBox x:Name="PlayerNameTextBox" Padding="9" Margin="0,0,0,10"/>
-                        <TextBlock Text="Папка Minecraft" Margin="0,0,0,5"/>
-                        <TextBox x:Name="GameDirectoryTextBox" Padding="9" Margin="0,0,0,10"/>
-                        <TextBlock Text="Путь к Java (java.exe)" Margin="0,0,0,5"/>
-                        <TextBox x:Name="JavaPathTextBox" Padding="9" Margin="0,0,0,12"/>
-                        <Button x:Name="InstallForgeButton" Content="Установить Forge 1.20.1" Height="38"
-                                Background="#374151" Foreground="White" BorderThickness="0"
-                                Click="InstallForgeButton_Click" Margin="0,0,0,8"/>
-                        <Button x:Name="DownloadForgeButton" Content="Открыть официальный сайт Forge" Height="32"
-                                Background="#374151" Foreground="White" BorderThickness="0"
-                                Click="DownloadForgeButton_Click" Margin="0,0,0,18"/>
-                        <Separator Background="#374151" Margin="0,0,0,14"/>
-                        <TextBlock Text="Сборка и список модов управляются администрацией сервера. Игрок может включать только одобренные администрацией опциональные моды."
-                                   Foreground="#93C5FD" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                        <TextBlock Text="Опциональные моды" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                        <ListBox x:Name="OptionalModsList" Background="#111827" Foreground="#F9FAFB"
-                                 BorderThickness="0" MinHeight="40" MaxHeight="150"
-                                 ScrollViewer.VerticalScrollBarVisibility="Auto" Margin="0,0,0,16">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <CheckBox Content="{Binding DisplayName}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                              Padding="6" Foreground="#F9FAFB"/>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                        <Button x:Name="LaunchButton" Content="ЗАПУСТИТЬ MINECRAFT" Height="48"
-                                FontSize="15" FontWeight="SemiBold" Background="#16A34A"
-                                Foreground="White" BorderThickness="0" Click="LaunchButton_Click"/>
-                        <TextBlock Text="Важно: используется offline-профиль. Вход в API пока не передаёт игровой токен Minecraft-серверу. Для online-mode нужна Microsoft/Mojang-аутентификация."
-                                   Foreground="#FBBF24" TextWrapping="Wrap" FontSize="11" Margin="0,12,0,0"/>
-                    </StackPanel>
-                </Border>
-                <TextBlock x:Name="StatusTextBlock" Text="Войдите в аккаунт, чтобы продолжить."
-                           Foreground="#9CA3AF" TextWrapping="Wrap" Margin="2,14,2,0"/>
-            </StackPanel>
-        </Grid>
+                    </Border>
+
+                    <Button x:Name="LoginButton" Content="Войти" Style="{StaticResource PrimaryButton}"
+                            IsDefault="True" Click="LoginButton_Click"/>
+                    <ProgressBar x:Name="LoginProgress" IsIndeterminate="True" Visibility="Collapsed" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Game card -->
+            <Border x:Name="GamePanel" Background="{StaticResource CardBrush}" CornerRadius="16"
+                    BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="24"
+                    Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock Text="Настройки игры" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,16"/>
+
+                    <TextBlock Text="Ник в Minecraft" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="PlayerNameTextBox" MaxLength="16" Margin="0,0,0,14"/>
+
+                    <TextBlock Text="Папка Minecraft" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="GameDirectoryTextBox" Margin="0,0,0,14"/>
+
+                    <TextBlock Text="Путь к Java (java.exe)" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="JavaPathTextBox" Margin="0,0,0,16"/>
+
+                    <Grid Margin="0,0,0,20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="InstallForgeButton" Content="Установить Forge" Style="{StaticResource SecondaryButton}"
+                                Click="InstallForgeButton_Click"/>
+                        <Button x:Name="DownloadForgeButton" Grid.Column="2" Content="Сайт Forge" Style="{StaticResource SecondaryButton}"
+                                Click="DownloadForgeButton_Click"/>
+                    </Grid>
+
+                    <Border Height="1" Background="{StaticResource BorderBrush2}" Margin="0,0,0,16"/>
+
+                    <TextBlock Text="Опциональные моды" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <TextBlock Text="Сборку и список модов ведёт администрация. Вы можете включать только одобренные опциональные моды."
+                               Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <ListBox x:Name="OptionalModsList" Background="{StaticResource FieldBrush}"
+                             Foreground="{StaticResource TextBrush}" BorderBrush="{StaticResource BorderBrush2}"
+                             BorderThickness="1" MinHeight="48" MaxHeight="160" Padding="4"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto" Margin="0,0,0,20">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox Content="{Binding DisplayName}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                          Padding="6,4" Foreground="{StaticResource TextBrush}"/>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <Button x:Name="LaunchButton" Content="ЗАПУСТИТЬ MINECRAFT" Style="{StaticResource SuccessButton}"
+                            Click="LaunchButton_Click"/>
+                    <TextBlock Text="Используется offline-профиль: вход в API не передаёт игровой токен Minecraft-серверу. Для online-mode нужна Microsoft/Mojang-аутентификация."
+                               Foreground="#FBBF24" TextWrapping="Wrap" FontSize="11" Margin="0,12,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Status -->
+            <Border x:Name="StatusBorder" Background="{StaticResource CardBrush}" CornerRadius="12"
+                    BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" Padding="14,10" Margin="0,16,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource MutedBrush}"
+                             VerticalAlignment="Top" Margin="0,5,10,0"/>
+                    <TextBlock x:Name="StatusTextBlock" Text="Войдите в аккаунт, чтобы продолжить."
+                               Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" MaxWidth="440"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
     </ScrollViewer>
 </Window>

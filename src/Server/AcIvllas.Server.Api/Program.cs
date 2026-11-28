@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Hosting;
 using Npgsql;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Diagnostics;
 using AcIvllas.Server.Api;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -27,49 +29,88 @@ builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLi
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 512L * 1024 * 1024);
 builder.Services.AddRateLimiter(options =>
 {
-    options.AddFixedWindowLimiter("auth", limiter =>
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, token) =>
     {
-        limiter.PermitLimit = 8;
-        limiter.Window = TimeSpan.FromMinutes(1);
-        limiter.QueueLimit = 0;
-    });
-    options.AddFixedWindowLimiter("telemetry", limiter =>
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+            context.HttpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString();
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new ApiError("rate_limited", "Слишком много попыток. Подождите минуту и повторите."), token);
+    };
+    // Partition per client IP, otherwise ONE global bucket is shared by all players.
+    static string ClientKey(HttpContext http) => http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    options.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(ClientKey(http), _ => new FixedWindowRateLimiterOptions
     {
-        limiter.PermitLimit = 30;
-        limiter.Window = TimeSpan.FromMinutes(1);
-        limiter.QueueLimit = 0;
-    });
+        PermitLimit = 10,
+        Window = TimeSpan.FromMinutes(1),
+        QueueLimit = 0
+    }));
+    options.AddPolicy("telemetry", http => RateLimitPartition.GetFixedWindowLimiter(ClientKey(http), _ => new FixedWindowRateLimiterOptions
+    {
+        PermitLimit = 60,
+        Window = TimeSpan.FromMinutes(1),
+        QueueLimit = 0
+    }));
 });
 
+var dummyPasswordHash = new PasswordHasher().Hash("acivllas-dummy-password");
 var app = builder.Build();
-app.UseHttpsRedirection();
+app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+{
+    var error = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+    var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Api");
+    if (error is not null) logger.LogError(error, "Unhandled API error on {Path}", context.Request.Path);
+    context.Response.StatusCode = error is NpgsqlException or TimeoutException
+        ? StatusCodes.Status503ServiceUnavailable
+        : StatusCodes.Status500InternalServerError;
+    await context.Response.WriteAsJsonAsync(new ApiError(
+        error is NpgsqlException or TimeoutException ? "database_unavailable" : "server_error",
+        error is NpgsqlException or TimeoutException
+            ? "База данных недоступна. Попробуйте позже."
+            : "Внутренняя ошибка сервера."));
+}));
+if (string.Equals(Environment.GetEnvironmentVariable("ACIVLLAS_FORCE_HTTPS"), "1", StringComparison.Ordinal))
+    app.UseHttpsRedirection();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseRateLimiter();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapAdminApi();
 app.MapClientApi();
-app.MapPost("/v1/auth/login", LoginAsync).RequireRateLimiting("auth");
-app.MapPost("/v1/security/challenge", CreateChallengeAsync);
-app.MapPost("/v1/security/proof", SubmitProofAsync);
+app.MapPost("/v1/auth/login", (LoginRequest request, Database db, PasswordHasher hasher, CancellationToken ct) => LoginAsync(request, db, hasher, dummyPasswordHash, ct)).RequireRateLimiting("auth");
+app.MapPost("/v1/security/challenge", CreateChallengeAsync).RequireRateLimiting("telemetry");
+app.MapPost("/v1/security/proof", SubmitProofAsync).RequireRateLimiting("telemetry");
 app.Run();
 
-static async Task<IResult> LoginAsync(LoginRequest request, Database db, PasswordHasher hasher, CancellationToken ct)
+// Dummy hash so a missing user costs the same time as a wrong password (no username enumeration).
+static async Task<IResult> LoginAsync(LoginRequest request, Database db, PasswordHasher hasher, string dummyHash, CancellationToken ct)
 {
-    if (string.IsNullOrWhiteSpace(request.Username) || request.Username.Length > 32 ||
-        string.IsNullOrEmpty(request.Password) || request.Password.Length > 256)
-        return Results.BadRequest(new ApiError("invalid_request", "Invalid username or password format."));
+    var username = request.Username?.Trim() ?? string.Empty;
+    if (username.Length is < 1 or > 32 || string.IsNullOrEmpty(request.Password) || request.Password.Length > 256)
+        return Results.Json(new ApiError("invalid_request", "Неверный формат логина или пароля."), statusCode: StatusCodes.Status400BadRequest);
 
     await using var connection = await db.OpenConnectionAsync(ct);
-    await using var command = new NpgsqlCommand("SELECT id, password_hash, (is_banned OR EXISTS (SELECT 1 FROM player_bans b WHERE b.account_id=accounts.id AND b.revoked_at IS NULL AND (b.expires_at IS NULL OR b.expires_at > now()))) FROM accounts WHERE username = @username", connection);
-    command.Parameters.AddWithValue("username", request.Username.Trim());
-    await using var reader = await command.ExecuteReaderAsync(ct);
-    if (!await reader.ReadAsync(ct)) return Results.Unauthorized();
-    var accountId = reader.GetGuid(0);
-    var passwordHash = reader.GetString(1);
-    var isBanned = reader.GetBoolean(2);
-    await reader.CloseAsync();
-    if (isBanned || !hasher.Verify(request.Password, passwordHash)) return Results.Unauthorized();
+    Guid accountId = default;
+    string? passwordHash = null;
+    var isBanned = false;
+    await using (var command = new NpgsqlCommand("SELECT id, password_hash, (is_banned OR EXISTS (SELECT 1 FROM player_bans b WHERE b.account_id=accounts.id AND b.revoked_at IS NULL AND (b.expires_at IS NULL OR b.expires_at > now()))) FROM accounts WHERE lower(username) = lower(@username) LIMIT 1", connection))
+    {
+        command.Parameters.AddWithValue("username", username);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (await reader.ReadAsync(ct))
+        {
+            accountId = reader.GetGuid(0);
+            passwordHash = reader.GetString(1);
+            isBanned = reader.GetBoolean(2);
+        }
+    }
+
+    var passwordOk = hasher.Verify(request.Password, passwordHash ?? dummyHash) && passwordHash is not null;
+    if (!passwordOk)
+        return Results.Json(new ApiError("invalid_credentials", "Неверный логин или пароль."), statusCode: StatusCodes.Status401Unauthorized);
+    if (isBanned)
+        return Results.Json(new ApiError("account_banned", "Аккаунт заблокирован администрацией."), statusCode: StatusCodes.Status403Forbidden);
 
     var rawToken = RandomNumberGenerator.GetBytes(32);
     var token = Convert.ToBase64String(rawToken).TrimEnd('=').Replace('+', '-').Replace('/', '_');

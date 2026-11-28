@@ -9,8 +9,9 @@ public sealed record DeviceFingerprint(string Hash, string MachineGuidHash, stri
 
 public static partial class DeviceFingerprintProvider
 {
-    [LibraryImport("kernel32.dll", EntryPoint = "GetVolumeInformationW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
-    private static partial bool GetVolumeInformation(
+[LibraryImport("kernel32.dll", EntryPoint = "GetVolumeInformationW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+[return: MarshalAs(UnmanagedType.Bool)]
+private static partial bool GetVolumeInformation(
         string rootPathName, IntPtr volumeNameBuffer, int volumeNameSize,
         out uint volumeSerialNumber, out uint maximumComponentLength, out uint fileSystemFlags,
         IntPtr fileSystemNameBuffer, int fileSystemNameSize);
@@ -23,15 +24,17 @@ public static partial class DeviceFingerprintProvider
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Device fingerprinting is supported only on Windows.");
 
-        using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
+        // Always read the 64-bit registry view; a 32-bit process would otherwise be redirected and miss MachineGuid.
+        using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        using var key = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
         var machineGuid = key?.GetValue("MachineGuid") as string;
         if (string.IsNullOrWhiteSpace(machineGuid))
-            throw new InvalidOperationException("Windows MachineGuid is unavailable.");
+            throw new InvalidOperationException("Не удалось прочитать идентификатор Windows (MachineGuid).");
 
         var systemRoot = Path.GetPathRoot(Environment.SystemDirectory);
         if (string.IsNullOrWhiteSpace(systemRoot) ||
             !GetVolumeInformation(systemRoot, IntPtr.Zero, 0, out var volumeSerial, out _, out _, IntPtr.Zero, 0))
-            throw new InvalidOperationException("System volume identifier is unavailable.");
+            throw new InvalidOperationException("Не удалось прочитать серийный номер системного диска.");
 
         var firmwareUuid = TryReadSmbiosSystemUuid();
         // Each signal is hashed locally; raw identifiers never leave the device.
