@@ -9,7 +9,6 @@
             <StackPanel>
                 <TextBlock Text="AcIvllas Launcher" FontSize="27" FontWeight="SemiBold" Margin="0,0,0,4"/>
                 <TextBlock Text="Minecraft Forge 1.20.1" Foreground="#9CA3AF" Margin="0,0,0,22"/>
-
                 <Border Background="#1F2937" CornerRadius="10" Padding="18" Margin="0,0,0,16">
                     <StackPanel>
                         <TextBlock Text="Аккаунт сервера" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,14"/>
@@ -23,7 +22,6 @@
                                 Foreground="White" BorderThickness="0" Click="LoginButton_Click"/>
                     </StackPanel>
                 </Border>
-
                 <Border x:Name="GamePanel" Background="#1F2937" CornerRadius="10" Padding="18"
                         Visibility="Collapsed">
                     <StackPanel>
@@ -35,7 +33,6 @@
                         <Button x:Name="InstallForgeButton" Content="Установить Forge 1.20.1" Height="38"
                                 Background="#374151" Foreground="White" BorderThickness="0"
                                 Click="InstallForgeButton_Click" Margin="0,0,0,18"/>
-
                         <Separator Background="#374151" Margin="0,0,0,14"/>
                         <TextBlock Text="Дополнительные моды" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,4"/>
                         <TextBlock Text="Отметь моды, которые нужно подключить к следующему запуску."
@@ -50,9 +47,19 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <Button x:Name="OpenModsFolderButton" Content="Открыть папку дополнительных модов"
-                                Height="34" Background="#374151" Foreground="White" BorderThickness="0"
-                                Click="OpenModsFolderButton_Click" Margin="0,8,0,12"/>
+                        <Grid Margin="0,8,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="RefreshModsButton" Grid.Column="0" Content="Обновить список"
+                                    Height="34" Background="#374151" Foreground="White" BorderThickness="0"
+                                    Click="RefreshModsButton_Click"/>
+                            <Button x:Name="OpenModsFolderButton" Grid.Column="2" Content="Открыть папку модов"
+                                    Height="34" Background="#374151" Foreground="White" BorderThickness="0"
+                                    Click="OpenModsFolderButton_Click"/>
+                        </Grid>
                         <TextBlock Text="Помести .jar-файлы в папку optional-mods. Лаунчер копирует только выбранные моды и удаляет при отключении только собственные копии."
                                    Foreground="#9CA3AF" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,14"/>
                         <Button x:Name="LaunchButton" Content="ЗАПУСТИТЬ MINECRAFT" Height="48"
@@ -62,7 +69,6 @@
                                    Foreground="#FBBF24" TextWrapping="Wrap" FontSize="11" Margin="0,12,0,0"/>
                     </StackPanel>
                 </Border>
-
                 <TextBlock x:Name="StatusTextBlock" Text="Войдите в аккаунт, чтобы продолжить."
                            Foreground="#9CA3AF" TextWrapping="Wrap" Margin="2,14,2,0"/>
             </StackPanel>
