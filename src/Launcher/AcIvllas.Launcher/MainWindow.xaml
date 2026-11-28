@@ -43,8 +43,19 @@
                                 Background="#374151" Foreground="White" BorderThickness="0"
                                 Click="DownloadForgeButton_Click" Margin="0,0,0,18"/>
                         <Separator Background="#374151" Margin="0,0,0,14"/>
-                        <TextBlock Text="Сборка и моды управляются администрацией сервера. Игрок не может загружать или подключать собственные JAR-файлы."
-                                   Foreground="#93C5FD" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                        <TextBlock Text="Сборка и список модов управляются администрацией сервера. Игрок может включать только одобренные администрацией опциональные моды."
+                                   Foreground="#93C5FD" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock Text="Опциональные моды" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <ListBox x:Name="OptionalModsList" Background="#111827" Foreground="#F9FAFB"
+                                 BorderThickness="0" MinHeight="40" MaxHeight="150"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto" Margin="0,0,0,16">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox Content="{Binding DisplayName}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                              Padding="6" Foreground="#F9FAFB"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                         <Button x:Name="LaunchButton" Content="ЗАПУСТИТЬ MINECRAFT" Height="48"
                                 FontSize="15" FontWeight="SemiBold" Background="#16A34A"
                                 Foreground="White" BorderThickness="0" Click="LaunchButton_Click"/>
