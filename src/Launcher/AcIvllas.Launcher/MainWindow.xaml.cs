@@ -52,6 +52,7 @@ public partial class MainWindow : Window
             _accessToken = login.AccessToken;
             PasswordInput.Clear();
             GamePanel.Visibility = Visibility.Visible;
+            if (string.IsNullOrWhiteSpace(PlayerNameTextBox.Text)) PlayerNameTextBox.Text = username;
             LoginButton.Content = "Вход выполнен";
             LoadOptionalMods();
             SetStatus($"Авторизация успешна. Сессия действует до {login.ExpiresAt.LocalDateTime:g}.", false);
@@ -106,7 +107,7 @@ public partial class MainWindow : Window
         if (!EnsureAuthenticated()) return;
         if (!TryGetGameSettings(out var java, out var gameDirectory)) return;
 
-        var playerName = UsernameTextBox.Text.Trim();
+        var playerName = PlayerNameTextBox.Text.Trim();
         SetBusy(true);
         try
         {
