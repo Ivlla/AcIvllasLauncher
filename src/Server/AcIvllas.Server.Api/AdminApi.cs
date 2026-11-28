@@ -337,7 +337,7 @@ public static class AdminApi
                 await log.ExecuteNonQueryAsync(ct);
             }
             return Results.Ok(new { allowed = true, linkedAccounts, sharedDevice = linkedAccounts > 1 });
-        });
+        }).RequireRateLimiting("telemetry");
 
         app.MapPost("/v1/security/events", async Task<IResult> (SecurityEventRequest body, HttpRequest request, Database db, CancellationToken ct) =>
         {
