@@ -201,6 +201,36 @@ public partial class MainWindow : Window
         catch (Exception) { /* Process inspection is best-effort telemetry. */ }
     }
 
+    private void LoadOptionalMods(IEnumerable<AcIvllas.Protocol.ManagedModManifest> mods)
+    {
+        var selectionPath = GetOptionalSelectionPath();
+        HashSet<Guid> selected;
+        try
+        {
+            selected = File.Exists(selectionPath)
+                ? JsonSerializer.Deserialize<HashSet<Guid>>(File.ReadAllText(selectionPath)) ?? []
+                : [];
+        }
+        catch (JsonException) { selected = []; }
+
+        _optionalMods.Clear();
+        foreach (var mod in mods.Where(item => item.Kind == "optional"))
+            _optionalMods.Add(new ManagedOptionalMod(mod.Id, $"{mod.Name} ({mod.Version})", selected.Contains(mod.Id)));
+        SaveOptionalModSelection();
+    }
+
+    private void SaveOptionalModSelection()
+    {
+        var path = GetOptionalSelectionPath();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var selected = _optionalMods.Where(mod => mod.IsSelected).Select(mod => mod.Id).ToArray();
+        File.WriteAllText(path, JsonSerializer.Serialize(selected));
+    }
+
+    private static string GetOptionalSelectionPath() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "AcIvllasLauncher", "optional-mods.json");
+
     private bool TryGetGameSettings(out string java, out string gameDirectory)
     {
         java = JavaPathTextBox.Text.Trim();
